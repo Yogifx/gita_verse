@@ -72,10 +72,9 @@ export async function generateContentItemFromBrief(
       verseLabel: String(citation.verse),
       chapterTitle: citation.chapterNameTransliterated || citation.chapterName,
     },
-    // Legacy snapshot fields stay on the record shape but are not filled
-    // from the corpus. Verified Sanskrit remains in GV-014.
-    shloka: "",
-    transliteration: "",
+    // Store verified Devanagari & IAST snapshot for immediate Dashboard & visual rendering
+    shloka: citation.sanskrit,
+    transliteration: citation.transliteration ?? "",
     meaning: brief.meaning,
     keyLearning: brief.keyTeaching,
     output,

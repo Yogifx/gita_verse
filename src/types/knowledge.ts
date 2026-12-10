@@ -50,6 +50,11 @@ export type GitaChapter = {
   verseCount: number;
 };
 
+export type GitaTranslationEntry = {
+  author: string;
+  text: string;
+};
+
 export type GitaVerseRecord = {
   /** Stable address in `bg-<chapter>-<verse>` form. */
   id: string;
@@ -59,6 +64,11 @@ export type GitaVerseRecord = {
   sanskrit: string;
   /** IAST transliteration; absent where the source value was unusable. */
   transliteration?: string;
+  /** Primary public-domain English translation from gita/gita. */
+  translation?: string;
+  translationAuthor?: string;
+  /** Alternate public-domain English translations. */
+  translations?: GitaTranslationEntry[];
 };
 
 export type GitaCorpus = {
@@ -92,7 +102,7 @@ export type ChapterDetail = GitaChapter & {
 };
 
 /** Which field produced a search hit, so callers can explain the match. */
-export type VerseSearchField = "reference" | "sanskrit" | "transliteration";
+export type VerseSearchField = "reference" | "sanskrit" | "transliteration" | "translation";
 
 export type VerseSearchHit = {
   citation: VerseCitation;

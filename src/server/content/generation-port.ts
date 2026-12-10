@@ -10,6 +10,7 @@
 import type { GenerationRequest } from "@/features/content/lib/brief-generation";
 import { outputFromBrief } from "@/features/content/lib/content-output";
 import { readGenerationAdapter } from "@/lib/ai/generation-env";
+import { createGeminiGenerationPort } from "@/lib/ai/gemini-generation";
 import { createOpenAiGenerationPort } from "@/lib/ai/openai-generation";
 import type { ContentOutput } from "@/types/content";
 
@@ -42,7 +43,11 @@ const deterministicPort = createDeterministicGenerationPort();
 
 /** Single application-level entry point for structured generation. */
 export function getGenerationPort(): GenerationPort {
-  if (readGenerationAdapter() === "openai") {
+  const adapter = readGenerationAdapter();
+  if (adapter === "gemini") {
+    return createGeminiGenerationPort();
+  }
+  if (adapter === "openai") {
     return createOpenAiGenerationPort();
   }
   return deterministicPort;

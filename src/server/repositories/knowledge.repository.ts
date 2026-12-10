@@ -131,6 +131,8 @@ export async function searchVerses(
     let matchedOn: VerseSearchField | null = null;
     if (entry.transliteration && entry.transliteration.includes(needle)) {
       matchedOn = "transliteration";
+    } else if (entry.translation && entry.translation.includes(raw.toLowerCase())) {
+      matchedOn = "translation";
     } else if (entry.sanskrit.includes(raw)) {
       matchedOn = "sanskrit";
     }

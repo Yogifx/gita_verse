@@ -12,6 +12,7 @@ import { CreationJourney } from "@/features/studio/components/CreationJourney";
 import { PublishPrepPanel } from "@/features/studio/components/PublishPrepPanel";
 import { ReviewOutputEditor } from "@/features/studio/components/ReviewOutputEditor";
 import { VerseSourcePanel } from "@/features/studio/components/VerseSourcePanel";
+import { VisualPreviewStudio } from "@/features/studio/components/VisualPreviewStudio";
 import {
   formatReviewLabel,
   mergePublishPlatforms,
@@ -242,6 +243,8 @@ export function ReviewStudio({ item }: ReviewStudioProps) {
           )}
         </aside>
       </div>
+
+      <VisualPreviewStudio key={item.id} item={item} output={draft} citation={citation} />
 
       {approved && item.output ? <PublishPrepPanel item={item} output={item.output} /> : null}
     </div>

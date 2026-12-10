@@ -15,6 +15,7 @@ type UploadAssetModalProps = {
 };
 
 type SelectedFile = {
+  file: File;
   fileName: string;
   size: number;
   type: AssetFileType;
@@ -41,6 +42,7 @@ function readImageDimensions(url: string): Promise<AssetDimensions | undefined> 
 
 export function UploadAssetModal({ open, onClose }: UploadAssetModalProps) {
   const createAsset = useAssetStore((s) => s.createAsset);
+  const uploadAssetFile = useAssetStore((s) => s.uploadAssetFile);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState("");
@@ -48,6 +50,8 @@ export function UploadAssetModal({ open, onClose }: UploadAssetModalProps) {
   const [tags, setTags] = useState<string[]>([]);
   const [selectedFile, setSelectedFile] = useState<SelectedFile | null>(null);
   const [touched, setTouched] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const isNameValid = name.trim().length > 0;
   const isCategoryValid = category !== undefined;
@@ -58,6 +62,8 @@ export function UploadAssetModal({ open, onClose }: UploadAssetModalProps) {
     setTags([]);
     setSelectedFile(null);
     setTouched(false);
+    setUploading(false);
+    setUploadError(null);
     onClose();
   }
 
@@ -71,6 +77,7 @@ export function UploadAssetModal({ open, onClose }: UploadAssetModalProps) {
       : undefined;
 
     setSelectedFile({
+      file,
       fileName: file.name,
       size: file.size,
       type: guessFileType(file.type || file.name),
@@ -83,18 +90,33 @@ export function UploadAssetModal({ open, onClose }: UploadAssetModalProps) {
     }
   }
 
-  function handleCreate() {
+  async function handleCreate() {
     setTouched(true);
-    if (!isNameValid || !category) return;
+    if (!isNameValid || !category || uploading) return;
+
+    setUploadError(null);
+    if (selectedFile) {
+      setUploading(true);
+      try {
+        await uploadAssetFile({
+          file: selectedFile.file,
+          name,
+          category,
+          tags,
+          dimensions: selectedFile.dimensions,
+        });
+        handleClose();
+      } catch (error) {
+        setUploadError(error instanceof Error ? error.message : "Failed to upload asset file.");
+        setUploading(false);
+      }
+      return;
+    }
 
     createAsset({
       name,
       category,
       tags,
-      type: selectedFile?.type,
-      dimensions: selectedFile?.dimensions,
-      size: selectedFile?.size,
-      previewUrl: selectedFile?.previewUrl,
     });
     handleClose();
   }
@@ -161,6 +183,8 @@ export function UploadAssetModal({ open, onClose }: UploadAssetModalProps) {
           categoryError={touched && !isCategoryValid ? "Category is required." : undefined}
         />
 
+        {uploadError ? <p className="text-caption text-danger">{uploadError}</p> : null}
+
         <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
           <button
             type="button"
@@ -171,10 +195,11 @@ export function UploadAssetModal({ open, onClose }: UploadAssetModalProps) {
           </button>
           <button
             type="button"
-            onClick={handleCreate}
-            className="rounded-control bg-primary px-4 py-2 text-caption font-medium text-foreground-on-primary transition-colors duration-fast hover:bg-primary-hover"
+            disabled={uploading}
+            onClick={() => void handleCreate()}
+            className="rounded-control bg-primary px-4 py-2 text-caption font-medium text-foreground-on-primary transition-colors duration-fast hover:bg-primary-hover disabled:opacity-50"
           >
-            Add Asset
+            {uploading ? "Uploading…" : "Add Asset"}
           </button>
         </div>
       </div>

@@ -8,6 +8,7 @@ import {
   Image as ImageIcon,
   Images,
   Sparkles,
+  Wand2,
 } from "lucide-react";
 import { QuickActionButton } from "@/features/dashboard/components/QuickActionButton";
 import { SectionCard } from "@/components/shared/SectionCard";
@@ -27,6 +28,11 @@ export function QuickActions() {
           label="+ New Project"
           icon={FolderPlus}
           onClick={handleNewProject}
+        />
+        <QuickActionButton
+          label="Auto Pipeline (Batch)"
+          icon={Wand2}
+          href="/studio/auto"
         />
         <QuickActionButton
           label="Create Content"

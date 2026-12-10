@@ -38,6 +38,21 @@ type AssetState = {
    *  uploaded file's preview is a session-scoped blob URL and will not
    *  survive a refresh (no object storage yet — see docs §4.7). */
   createAsset: (input: CreateAssetInput) => string;
+  /** Uploads and persists a real image file to `/public/uploads/`. */
+  uploadAssetFile: (input: {
+    file: File;
+    name: string;
+    category: AssetCategory;
+    tags: string[];
+    dimensions?: AssetDimensions;
+  }) => Promise<Asset>;
+  /** Generates a background visual via Gemini (or editorial SVG fallback). */
+  generateVisualAsset: (input: {
+    name?: string;
+    prompt: string;
+    aspectRatio?: "1:1" | "4:5" | "9:16";
+    tags?: string[];
+  }) => Promise<{ asset: Asset; source: "gemini" | "editorial_svg"; fallbackReason?: string }>;
   /** Updates editable metadata (name, category, tags) for an existing asset. */
   updateAssetMetadata: (id: string, updates: UpdateAssetMetadataInput) => void;
   /** Soft-removes an asset from active views. History is preserved. */
@@ -104,6 +119,40 @@ export const useAssetStore = create<AssetState>((set, get) => ({
       reportPersistenceError("create asset", error),
     );
     return id;
+  },
+
+  uploadAssetFile: async ({ file, name, category, tags, dimensions }) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("name", name.trim());
+    formData.append("category", category);
+    formData.append("tags", tags.join(","));
+    if (dimensions) {
+      formData.append("width", String(dimensions.width));
+      formData.append("height", String(dimensions.height));
+    }
+
+    const res = await fetch("/api/assets/upload", {
+      method: "POST",
+      body: formData,
+    });
+    const payload = (await res.json()) as { data?: Asset; error?: { message?: string } };
+    if (!res.ok || !payload.data) {
+      throw new Error(payload.error?.message || "Failed to upload asset file.");
+    }
+    const created = payload.data;
+    set((state) => ({ assets: [created, ...state.assets] }));
+    return created;
+  },
+
+  generateVisualAsset: async (input) => {
+    const result = await apiPost<{
+      asset: Asset;
+      source: "gemini" | "editorial_svg";
+      fallbackReason?: string;
+    }>("/api/assets/generate-visual", input);
+    set((state) => ({ assets: [result.asset, ...state.assets] }));
+    return result;
   },
 
   updateAssetMetadata: (id, updates) => {

@@ -81,6 +81,11 @@ export type ContentItem = {
    * Post generation. Absent on legacy/manual items. Not a knowledge record.
    */
   output?: ContentOutput;
+  /** Optional background visual asset id and persisted URL attached to this piece. */
+  visualAssetId?: string;
+  visualUrl?: string;
+  /** Optional generated TTS voiceover audio URL. */
+  voiceoverUrl?: string;
   platforms: Platform[];
   createdAt: string;
   updatedAt: string;

@@ -25,6 +25,7 @@ export type SearchIndexEntry = {
   verse: GitaVerseRecord;
   sanskrit: string;
   transliteration: string;
+  translation: string;
   reference: string;
 };
 
@@ -136,6 +137,7 @@ function buildIndex(): CorpusIndex {
       reference,
       sanskrit: verse.sanskrit,
       transliteration: normalizeSearchText(verse.transliteration ?? ""),
+      translation: (verse.translation ?? "").toLowerCase(),
     });
   }
 

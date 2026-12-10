@@ -17,6 +17,10 @@ type ContentState = {
   isHydrated: boolean;
   /** Loads persisted content items + daily target. Safe to call multiple times. */
   hydrate: () => Promise<void>;
+  /** Force-reloads persisted content items from the server. */
+  refresh: () => Promise<void>;
+  /** Prepends newly server-created items into store state. */
+  prependItems: (newItems: ContentItem[]) => void;
   /** Creates a new draft content item and returns its id. */
   createContentItem: (format?: ContentFormat, platforms?: Platform[]) => Promise<string>;
   /** Creates a ContentItem from a saved Content Brief (GV-015.2). */
@@ -222,5 +226,26 @@ export const useContentStore = create<ContentState>((set, get) => ({
     void apiPatch("/api/settings", { dailyTarget: clamped }).catch((error) =>
       reportPersistenceError("update daily target", error),
     );
+  },
+
+  refresh: async () => {
+    try {
+      const [items, settings] = await Promise.all([
+        apiGet<ContentItem[]>("/api/content"),
+        apiGet<AppSettings>("/api/settings"),
+      ]);
+      set({ items, dailyTarget: settings.dailyTarget, isHydrated: true });
+    } catch (error) {
+      reportPersistenceError("refresh content items", error);
+    }
+  },
+
+  prependItems: (newItems) => {
+    set((state) => {
+      const ids = new Set(newItems.map((i) => i.id));
+      return {
+        items: [...newItems, ...state.items.filter((i) => !ids.has(i.id))],
+      };
+    });
   },
 }));

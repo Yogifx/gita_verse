@@ -156,6 +156,16 @@ export function VerseSourcePicker({ verseId, onChange }: VerseSourcePickerProps)
               IAST is not available for this verse in the source corpus.
             </p>
           )}
+          {citation.translation ? (
+            <p className="mt-2 border-t border-border/60 pt-2 text-caption text-foreground">
+              {citation.translation}
+              {citation.translationAuthor ? (
+                <span className="ml-1.5 text-small text-foreground-muted">
+                  — {citation.translationAuthor}
+                </span>
+              ) : null}
+            </p>
+          ) : null}
           <p className="mt-2 text-caption text-foreground-muted">
             {citation.attribution.source} · {citation.attribution.license} · {citation.id}
           </p>

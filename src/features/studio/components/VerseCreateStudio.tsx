@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Clapperboard, GalleryHorizontal, Image as ImageIcon, LoaderCircle, Sparkles } from "lucide-react";
+import { ArrowLeft, Clapperboard, GalleryHorizontal, Image as ImageIcon, Layers, LoaderCircle, Sparkles } from "lucide-react";
 import { fetchVerseCitation } from "@/features/knowledge/lib/client";
 import { formatReference, formatVerseId, parseVerseAddress } from "@/features/knowledge/lib/reference";
 import { VerseSourcePicker } from "@/features/briefs/components/VerseSourcePicker";
 import { useBriefStore } from "@/features/briefs/store/use-brief-store";
 import { useContentStore } from "@/features/content/store/use-content-store";
+import { useAssetStore } from "@/features/media/store/use-asset-store";
 import { useProjectsStore } from "@/features/projects/store/use-projects-store";
 import { CreationJourney } from "@/features/studio/components/CreationJourney";
 import { studioHref } from "@/features/studio/lib/studio-routes";
@@ -19,9 +20,10 @@ import {
   sourceItemForVerse,
 } from "@/features/studio/lib/verse-create";
 import { DEFAULT_PUBLISH_PLATFORMS } from "@/features/studio/lib/creation-status";
-import { ApiError } from "@/lib/api/client";
+import { apiPost, ApiError } from "@/lib/api/client";
 import { cn } from "@/lib/utils/cn";
 import type { BriefFormat } from "@/types/brief";
+import type { ContentItem } from "@/types/content";
 import type { VerseCitation } from "@/types/knowledge";
 
 const FORMAT_OPTIONS: {
@@ -63,6 +65,7 @@ export function VerseCreateStudio({ verse, format }: VerseCreateStudioProps) {
   const isContentHydrated = useContentStore((state) => state.isHydrated);
   const generateFromBrief = useContentStore((state) => state.generateFromBrief);
   const updateContentItem = useContentStore((state) => state.updateContentItem);
+  const prependItems = useContentStore((state) => state.prependItems);
   const createBrief = useBriefStore((state) => state.createBrief);
   const projects = useProjectsStore((state) => state.projects);
   const isProjectsHydrated = useProjectsStore((state) => state.isHydrated);
@@ -113,10 +116,12 @@ export function VerseCreateStudio({ verse, format }: VerseCreateStudioProps) {
   ]);
 
   useEffect(() => {
-    const sourceMeaning = sourceItem?.meaning ?? "";
+    const sourceMeaning = sourceItem?.meaning || citation?.translation || "";
+    const firstSentence =
+      sourceMeaning.split(/(?<=[.!?])\s+/)[0]?.trim() || sourceMeaning;
     setMeaning(sourceMeaning);
-    setKeyTeaching(sourceItem?.keyLearning ?? sourceMeaning);
-  }, [selectedVerseId, sourceItem]);
+    setKeyTeaching(sourceItem?.keyLearning || firstSentence);
+  }, [selectedVerseId, sourceItem, citation?.translation]);
 
   function handleVerseChange(verseId: string, nextCitation: VerseCitation | null) {
     setSelectedVerseId(verseId);
@@ -169,6 +174,42 @@ export function VerseCreateStudio({ verse, format }: VerseCreateStudioProps) {
         cause instanceof ApiError
           ? cause.message
           : "Couldn't generate this draft. Try again in a moment.",
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function handleGenerateBundle() {
+    if (!citation || pending) return;
+    const projectId = resolveStudioProjectId(projects);
+    if (!projectId) {
+      setGenerateError("Create a Knowledge Project before generating content.");
+      return;
+    }
+
+    setPending(true);
+    setGenerateError(null);
+    try {
+      const result = await apiPost<{ items: ContentItem[] }>("/api/content/auto-produce", {
+        projectId,
+        mode: "custom",
+        verses: [formatReference(selectedAddress.chapter, selectedAddress.verse)],
+        formats: ["reel", "carousel", "post"],
+        generateVisual: true,
+      });
+      prependItems(result.items);
+      void useAssetStore.getState().hydrate();
+      const target =
+        result.items.find((entry) => entry.format === selectedFormat) ?? result.items[0];
+      if (target) {
+        router.push(studioHref(target));
+      }
+    } catch (cause) {
+      setGenerateError(
+        cause instanceof ApiError
+          ? cause.message
+          : "Couldn't generate the multi-format bundle.",
       );
     } finally {
       setPending(false);
@@ -284,22 +325,33 @@ export function VerseCreateStudio({ verse, format }: VerseCreateStudioProps) {
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
           <p className="text-caption text-foreground-muted">
             {pending
-              ? "Generating a structured draft from this verse…"
-              : "Uses the existing generation engine. A live provider is not required."}
+              ? "Generating structured draft(s) and visual backdrop…"
+              : "All 701 verses now include verified translations. Works offline or with Gemini API."}
           </p>
-          <button
-            type="button"
-            onClick={() => void handleGenerate()}
-            disabled={!ready || pending}
-            className="inline-flex items-center gap-2 rounded-control bg-primary px-4 py-2.5 text-caption font-medium text-foreground-on-primary transition-colors duration-fast hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {pending ? (
-              <LoaderCircle className="h-4 w-4 animate-spin" />
-            ) : (
-              <Sparkles className="h-4 w-4" />
-            )}
-            {pending ? "Generating…" : `Generate ${FORMAT_OPTIONS.find((entry) => entry.value === selectedFormat)?.label} draft`}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleGenerateBundle()}
+              disabled={!citation || !isContentHydrated || !isProjectsHydrated || pending}
+              className="inline-flex items-center gap-2 rounded-control border border-primary-muted bg-primary-muted/40 px-4 py-2.5 text-caption font-medium text-gold transition-colors duration-fast hover:bg-primary-muted disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Layers className="h-4 w-4" />
+              Auto-Produce All 3 Formats + Visual
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleGenerate()}
+              disabled={!ready || pending}
+              className="inline-flex items-center gap-2 rounded-control bg-primary px-4 py-2.5 text-caption font-medium text-foreground-on-primary transition-colors duration-fast hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {pending ? (
+                <LoaderCircle className="h-4 w-4 animate-spin" />
+              ) : (
+                <Sparkles className="h-4 w-4" />
+              )}
+              {pending ? "Generating…" : `Generate ${FORMAT_OPTIONS.find((entry) => entry.value === selectedFormat)?.label} draft`}
+            </button>
+          </div>
         </div>
 
         {generateError ? (

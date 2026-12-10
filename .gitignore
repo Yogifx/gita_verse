@@ -44,3 +44,7 @@ next-env.d.ts
 # not committed so each environment gets its own local workspace file.
 /data/*
 !/data/README.md
+
+# Runtime uploaded and AI-generated media assets
+/public/uploads/*
+/public/generated/*

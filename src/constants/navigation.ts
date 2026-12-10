@@ -3,6 +3,7 @@ import {
   LayoutDashboard,
   FolderKanban,
   PenLine,
+  Wand2,
   Images,
   Sparkles,
   Palette,
@@ -44,6 +45,14 @@ export const APP_NAV: AppRoute[] = [
     icon: PenLine,
   },
   {
+    id: "auto-pipeline",
+    label: "Auto Pipeline",
+    href: "/studio/auto",
+    title: "Auto Pipeline",
+    description: "Batch-generate multi-format Gita content and background visuals automatically.",
+    icon: Wand2,
+  },
+  {
     id: "assets",
     label: "Asset Library",
     href: "/assets",
@@ -78,6 +87,9 @@ export const APP_NAV: AppRoute[] = [
 ];
 
 export function getRouteByPathname(pathname: string): AppRoute | undefined {
+  if (pathname === "/studio/auto" || pathname.startsWith("/studio/auto")) {
+    return APP_NAV.find((route) => route.id === "auto-pipeline");
+  }
   if (pathname === "/studio/create" || pathname.startsWith("/studio/create")) {
     const studio = APP_NAV.find((route) => route.id === "studio");
     if (studio) {
