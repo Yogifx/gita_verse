@@ -5,6 +5,7 @@ import { readGeminiApiKey } from "@/lib/ai/generation-env";
 import {
   generateBackgroundImageWithGemini,
   improviseVisualPromptWithGemini,
+  type VisualPromptMode,
 } from "@/lib/ai/gemini-generation";
 import { MEDIA_GENERATED_DIR } from "@/server/persistence/paths";
 import { createAsset } from "@/server/repositories/assets.repository";
@@ -27,18 +28,23 @@ export async function generateAndStoreVisual(options: {
   prompt: string;
   aspectRatio?: "1:1" | "4:5" | "9:16";
   themeMood?: string;
+  promptMode?: VisualPromptMode;
+  referenceImageDataUrl?: string;
   tags?: string[];
 }): Promise<GeneratedVisualResult> {
   const aspectRatio = options.aspectRatio ?? "4:5";
+  const promptMode: VisualPromptMode = options.promptMode === "exact" ? "exact" : "improvise";
   const id = `asset-${Date.now()}-${randomUUID().slice(0, 8)}`;
   const now = new Date().toISOString();
   await mkdir(MEDIA_GENERATED_DIR, { recursive: true });
 
-  // Step 1: Creative Designer improvises the raw concept into a composition-aware prompt
+  // Step 1: Creative Designer improvises raw concepts (or preserves exact prompt)
   const brief = await improviseVisualPromptWithGemini({
     concept: options.prompt,
     aspectRatio,
     themeMood: options.themeMood,
+    promptMode,
+    referenceImageDataUrl: options.referenceImageDataUrl,
   });
 
   let source: "gemini" | "editorial_svg" = "editorial_svg";
@@ -52,6 +58,8 @@ export async function generateAndStoreVisual(options: {
       const generated = await generateBackgroundImageWithGemini({
         prompt: brief.artDirectedPrompt,
         aspectRatio,
+        referenceImageDataUrl: options.referenceImageDataUrl,
+        strictPrompt: promptMode === "exact",
       });
       ext =
         generated.ext === "jpg" || generated.ext === "webp" || generated.ext === "png"

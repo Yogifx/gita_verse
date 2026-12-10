@@ -14,6 +14,8 @@ import {
   Play,
   RotateCcw,
   Sparkles,
+  Upload,
+  X,
 } from "lucide-react";
 import { apiPost, ApiError } from "@/lib/api/client";
 import { useAssetStore } from "@/features/media/store/use-asset-store";
@@ -48,6 +50,7 @@ const REEL_DURATION_SEC = 10;
 export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStudioProps) {
   const assets = useAssetStore((s) => s.assets);
   const generateVisualAsset = useAssetStore((s) => s.generateVisualAsset);
+  const uploadAssetFile = useAssetStore((s) => s.uploadAssetFile);
   const updateContentItem = useContentStore((s) => s.updateContentItem);
   const refreshContent = useContentStore((s) => s.refresh);
   const paletteId = useMasterThemeStore((s) => s.paletteId);
@@ -63,7 +66,15 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
   const [showWatermark, setShowWatermark] = useState(true);
   const [isPlaying, setIsPlaying] = useState(true);
   const [elapsedSec, setElapsedSec] = useState(4.8);
+  const [customPrompt, setCustomPrompt] = useState("");
+  const [promptMode, setPromptMode] = useState<"improvise" | "exact">("improvise");
+  const [refDataUrl, setRefDataUrl] = useState<string | undefined>(undefined);
+  const [refFileName, setRefFileName] = useState<string | null>(null);
   const [generatingBg, setGeneratingBg] = useState(false);
+  const [uploadingBg, setUploadingBg] = useState(false);
+
+  const bgUploadInputRef = useRef<HTMLInputElement | null>(null);
+  const refUploadInputRef = useRef<HTMLInputElement | null>(null);
   const [exportingPng, setExportingPng] = useState(false);
   const [exportingVideoPct, setExportingVideoPct] = useState<number | null>(null);
   const [voice, setVoice] = useState<"charon" | "achernar" | "kore" | "aoede">("charon");
@@ -226,16 +237,55 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
     });
   }
 
+  function handleReferenceFileChange(file: File | null) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setRefDataUrl(reader.result);
+        setRefFileName(file.name);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function handleUploadBackgroundFile(file: File | null) {
+    if (!file || uploadingBg) return;
+    setUploadingBg(true);
+    setNotice(null);
+    try {
+      const asset = await uploadAssetFile({
+        file,
+        name: file.name.replace(/\.[^/.]+$/, "") || `BG ${item.reference.chapter}.${item.reference.verseLabel} Custom`,
+        category: "backgrounds",
+        tags: [`bg-${item.reference.chapter}-${item.reference.verseLabel}`, "custom-upload"],
+      });
+      await updateContentItem(item.id, {
+        visualUrl: asset.previewUrl,
+        visualAssetId: asset.id,
+      });
+      setNotice(`Uploaded & attached background "${asset.name}".`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not upload background.");
+    } finally {
+      setUploadingBg(false);
+    }
+  }
+
   async function handleGenerateBackground() {
     if (generatingBg) return;
     setGeneratingBg(true);
     setNotice(null);
     try {
-      const prompt = `Cosmic midnight Krishna flute & sacred golden mandala backdrop for ${refLabel}: ${item.keyLearning || item.title}`;
+      const prompt =
+        customPrompt.trim() ||
+        `3D photorealistic devotional artwork for ${refLabel}: ${item.keyLearning || item.title}. Deep violet-to-lavender upper sky, golden sunlight, floating pink lotus on sacred calm water, zero text.`;
       const res = await generateVisualAsset({
-        name: `BG ${item.reference.chapter}.${item.reference.verseLabel} Cosmic Sanctuary`,
+        name: `BG ${item.reference.chapter}.${item.reference.verseLabel} Visual`,
         prompt,
         aspectRatio: isReel ? "9:16" : item.format === "carousel" ? "4:5" : "1:1",
+        promptMode,
+        referenceImageDataUrl: refDataUrl,
         tags: [`bg-${item.reference.chapter}-${item.reference.verseLabel}`, "cosmic-sanctuary"],
       });
       await updateContentItem(item.id, {
@@ -244,8 +294,8 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
       });
       setNotice(
         res.source === "gemini"
-          ? `Generated AI visual (${res.modelUsed ?? "Gemini"}) — Designer Prompt: "${res.artDirectedPrompt ?? ""}"`
-          : `Attached Cosmic Sanctuary artwork (${res.fallbackReason ?? "vector plate"}) — Designer Prompt: "${res.artDirectedPrompt ?? ""}"`,
+          ? `Generated AI visual (${res.modelUsed ?? "Gemini"}) — Prompt: "${res.artDirectedPrompt ?? ""}"`
+          : `Saved fallback plate (${res.fallbackReason ?? "AI image unavailable"}) — Art-Directed Prompt ready to copy: "${res.artDirectedPrompt ?? ""}"`,
       );
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not generate background.");
@@ -537,22 +587,103 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
             <h3 className="text-caption font-semibold uppercase tracking-wider text-foreground-secondary">
               Background &amp; Layer Controls
             </h3>
-            <button
-              type="button"
-              disabled={generatingBg}
-              onClick={() => void handleGenerateBackground()}
-              className="inline-flex items-center gap-1.5 rounded-control border border-primary-muted bg-primary-muted/40 px-3 py-1.5 text-small font-medium text-gold hover:bg-primary-muted disabled:opacity-50"
-            >
-              {generatingBg ? (
-                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="h-3.5 w-3.5" />
-              )}
-              {generatingBg ? "Generating…" : "Generate Cosmic AI Visual"}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={bgUploadInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => void handleUploadBackgroundFile(e.target.files?.[0] ?? null)}
+              />
+              <button
+                type="button"
+                disabled={uploadingBg}
+                onClick={() => bgUploadInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-control border border-border bg-surface px-3 py-1.5 text-small font-medium text-foreground-secondary hover:bg-muted hover:text-foreground disabled:opacity-50"
+              >
+                {uploadingBg ? (
+                  <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Upload className="h-3.5 w-3.5" />
+                )}
+                {uploadingBg ? "Uploading…" : "Upload Background"}
+              </button>
+              <button
+                type="button"
+                disabled={generatingBg}
+                onClick={() => void handleGenerateBackground()}
+                className="inline-flex items-center gap-1.5 rounded-control border border-primary-muted bg-primary-muted/40 px-3 py-1.5 text-small font-medium text-gold hover:bg-primary-muted disabled:opacity-50"
+              >
+                {generatingBg ? (
+                  <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                {generatingBg ? "Generating…" : "Generate AI Visual"}
+              </button>
+            </div>
           </div>
 
-          {notice ? <p className="text-caption text-foreground-secondary">{notice}</p> : null}
+          {/* Custom Art Direction Prompt & Style Reference */}
+          <div className="flex flex-col gap-2 rounded-control border border-border bg-surface/60 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-small font-medium text-foreground-secondary">
+                Custom Art Direction Prompt ({isReel ? "9:16" : item.format === "carousel" ? "4:5" : "1:1"})
+              </span>
+              <select
+                value={promptMode}
+                onChange={(e) => setPromptMode(e.target.value as typeof promptMode)}
+                className="rounded-control border border-border bg-background px-2 py-1 text-small text-foreground"
+                aria-label="Prompt generation mode"
+              >
+                <option value="improvise">AI Creative Director (Improvise)</option>
+                <option value="exact">Use Exact Prompt</option>
+              </select>
+            </div>
+            <textarea
+              rows={3}
+              value={customPrompt}
+              onChange={(e) => setCustomPrompt(e.target.value)}
+              placeholder="Paste your full art-direction prompt here (e.g. Krishna's divine foot on blooming pink lotus, violet-to-lavender sky, golden sunlight, zero text)…"
+              className="w-full rounded-control border border-border bg-background px-2.5 py-2 text-small text-foreground placeholder:text-foreground-muted focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={refUploadInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => handleReferenceFileChange(e.target.files?.[0] ?? null)}
+              />
+              <button
+                type="button"
+                onClick={() => refUploadInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-control border border-border bg-background px-2.5 py-1 text-small text-foreground-secondary hover:bg-muted hover:text-foreground"
+              >
+                <ImagePlus className="h-3.5 w-3.5" />
+                {refFileName ? `Ref: ${refFileName}` : "Attach Style Reference"}
+              </button>
+              {refDataUrl ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRefDataUrl(undefined);
+                    setRefFileName(null);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-control px-2 py-1 text-small text-foreground-muted hover:text-foreground"
+                >
+                  <X className="h-3 w-3" />
+                  Clear Ref
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          {notice ? (
+            <div className="rounded-control border border-gold/25 bg-surface px-3 py-2 text-caption text-foreground-secondary">
+              {notice}
+            </div>
+          ) : null}
 
           <label className="flex flex-col gap-1.5">
             <span className="text-caption text-foreground-secondary">

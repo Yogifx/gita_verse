@@ -11,6 +11,8 @@ export async function POST(request: NextRequest) {
       name?: string;
       prompt?: string;
       aspectRatio?: "1:1" | "4:5" | "9:16";
+      promptMode?: "improvise" | "exact";
+      referenceImageDataUrl?: string;
       tags?: string[];
     };
     try {
@@ -32,6 +34,9 @@ export async function POST(request: NextRequest) {
       name: (body.name ?? "").trim() || `Backdrop · ${prompt.slice(0, 40)}`,
       prompt,
       aspectRatio,
+      promptMode: body.promptMode === "exact" ? "exact" : "improvise",
+      referenceImageDataUrl:
+        typeof body.referenceImageDataUrl === "string" ? body.referenceImageDataUrl : undefined,
       tags: body.tags,
     });
 

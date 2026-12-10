@@ -250,47 +250,81 @@ export type ImprovisedVisualBrief = {
   compositionNotes: string;
 };
 
+export type VisualPromptMode = "improvise" | "exact";
+
+function parseReferenceImageDataUrl(
+  dataUrl?: string,
+): { mimeType: string; data: string } | null {
+  if (!dataUrl) return null;
+  const trimmed = dataUrl.trim();
+  const match = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)$/i.exec(trimmed);
+  if (!match) return null;
+  const mimeType = match[1].toLowerCase() === "image/jpg" ? "image/jpeg" : match[1].toLowerCase();
+  const data = match[2].replace(/\s+/g, "");
+  if (!data) return null;
+  return { mimeType, data };
+}
+
 /**
  * Acts as GitaVerse's Senior Creative Art Director (GCIS + GDCE).
- * Transforms a simple concept or verse teaching into an editorial,
- * composition-aware image generation prompt designed for typography overlay.
+ * Transforms a simple concept or verse teaching into an ultra-detailed,
+ * photorealistic devotional artwork prompt designed for typography overlay.
+ * Preserves the user's art direction verbatim when `promptMode === "exact"`.
  */
 export async function improviseVisualPromptWithGemini(options: {
   concept: string;
   aspectRatio: "1:1" | "4:5" | "9:16";
   themeMood?: string;
+  promptMode?: VisualPromptMode;
+  referenceImageDataUrl?: string;
 }): Promise<ImprovisedVisualBrief> {
+  if (options.promptMode === "exact") {
+    return {
+      conceptTitle: "Custom Art Direction",
+      colorMood: options.themeMood || "User Art Direction",
+      compositionNotes: `Exact custom art direction framed for ${options.aspectRatio}.`,
+      artDirectedPrompt: options.concept.trim(),
+    };
+  }
+
   const fallback = buildDesignerFallbackPrompt(options.concept, options.aspectRatio);
   const apiKey = readGeminiApiKey();
   if (!apiKey) return fallback;
 
+  const refImage = parseReferenceImageDataUrl(options.referenceImageDataUrl);
+
   const systemInstruction = [
-    "You are GitaVerse Studio's Senior Creative Art Director & Visual Designer.",
-    "Your signature aesthetic blends Indian cosmic miniature art, National Geographic stillness, and luxury editorial dark mode.",
-    "Brand palette: Cosmic Midnight Indigo (#050B18), Royal Navy (#102247), Ivory (#F8F5EF), Champagne & Antique Gold (#F7D273 / #C8A24B).",
-    "Given a Bhagavad Gita concept or verse theme, improvise a bespoke, atmospheric visual plate prompt for an AI image/video model.",
-    "CRITICAL ART DIRECTION RULES:",
-    "1. Frame a deep midnight cosmic indigo sky with faint stars, a distant soft golden nebula in the upper-right, and sculpted indigo twilight clouds along the lower half.",
-    "2. Place a subtle glowing antique-gold sacred mandala halo softly behind the upper-center to reserve calm uncluttered negative space for overlaid Sanskrit & English typography.",
-    "3. In the lower-right foreground, compose a serene, meditative golden rim-lit subject matching the theme — e.g., Shri Krishna calmly playing the bansuri flute emerging softly from cosmic mist (for Krishna/shloka/devotional/launch concepts), or a glowing golden lotus/brass diya in still temple water.",
-    "4. Add delicate sweeping golden stardust light ribbons and drifting bokeh embers.",
-    "5. STRICTLY NEVER generate any text, Sanskrit letters, Om glyphs, words, logos, or watermarks inside the image — GitaVerse composites crystal-sharp typography over the plate afterward.",
-    "6. Tailor framing precisely to the requested aspect ratio.",
-    "Return valid JSON only.",
+    "You are GitaVerse Studio's Senior Creative Art Director & 3D Devotional Visual Designer.",
+    "Blend ultra-detailed photorealistic 3D devotional artwork, refined Indian sacred aesthetics, volumetric sunlight, and luxury editorial restraint.",
+    "Preferred visual grammar: deep dark-purple-to-lavender or midnight-indigo upper sky (clean top 35-40% negative space for Hindi/Sanskrit shlokas), radiant golden sunbeams emerging through heavenly clouds, mirror-like sacred water reflections, delicate pink and white blooming lotuses, subtle golden stardust particles, and photorealistic ivory-and-gold silk / brass diya / divine Krishna chiaroscuro details positioned gracefully in the lower half.",
+    refImage
+      ? "Analyze the attached reference image carefully and adopt its exact visual style, lighting quality, color grading, floral water textures, and 3D devotional realism while composing an original background."
+      : "Avoid cartoonish rendering, flat vector clichés, excessive neon saturation, or crowded compositions.",
+    "CRITICAL RESTRICTIONS: Generate ONLY the background artwork brief. Strictly zero text, zero Hindi/Sanskrit letters, zero numbers, zero logos, zero watermarks, zero borders or frames.",
+    "Tailor composition framing cleanly to the requested aspect ratio. Return valid JSON only.",
   ].join(" ");
 
-  const userPrompt = JSON.stringify({
+  const textPayload = JSON.stringify({
     concept: options.concept,
     aspectRatio: options.aspectRatio,
-    themeMood: options.themeMood || "Cosmic Midnight Indigo, Sacred Gold Mandala & Serene Chiaroscuro",
+    themeMood:
+      options.themeMood ||
+      "Deep Violet-Lavender Sky, Golden Sunlight, Floating Pink Lotuses & Photorealistic Devotional 3D",
   });
+
+  const userInput = refImage
+    ? [
+        { type: "image", mime_type: refImage.mimeType, data: refImage.data },
+        { type: "text", text: textPayload },
+      ]
+    : textPayload;
 
   try {
     const raw = await callGeminiInteractionJson({
       apiKey,
       model: readGeminiModel(),
       systemInstruction,
-      userPrompt,
+      userPrompt: userInput,
       schema: {
         type: "object",
         properties: {
@@ -319,16 +353,18 @@ function buildDesignerFallbackPrompt(
   aspectRatio: "1:1" | "4:5" | "9:16",
 ): ImprovisedVisualBrief {
   return {
-    conceptTitle: "Cosmic Krishna Sanctuary & Sacred Mandala",
-    colorMood: "Cosmic Indigo (#050B18), Royal Navy (#142845), Champagne Gold (#F7D273)",
-    compositionNotes: `Upper-center golden mandala negative space for crisp Sanskrit + English typography; serene lower-right Krishna flute silhouette framed for ${aspectRatio}.`,
-    artDirectedPrompt: `Ultra-refined cosmic spiritual editorial artwork inspired by "${concept}". Deep midnight indigo cosmos with faint golden nebula light in the upper right, sculpted dark indigo clouds below, a faint glowing antique-gold sacred geometry mandala aura behind the upper-center negative space, delicate drifting golden stardust particles and curved light ribbons, and in the lower-right foreground a serene, peaceful chiaroscuro silhouette of Shri Krishna wearing a subtle peacock feather crown playing the bansuri flute softly rim-lit in warm gold. Vast uncluttered dark space across the middle for text overlay, painterly Indian heritage meets modern luxury editorial realism, strictly zero text, zero letters, zero Sanskrit characters, no logos, no watermarks, aspect ratio ${aspectRatio}.`,
+    conceptTitle: "Celestial Violet Dawn & Sacred Lotus Waters",
+    colorMood: "Deep Violet-to-Lavender (#1A0C36 → #6B427E), Pastel Rose Pink, Warm Golden Sunlight",
+    compositionNotes: `Upper 35-40% clean dark-purple-to-lavender sky negative space for Hindi/Sanskrit shloka overlay; luminous lower lotus & sunlight reflections framed for ${aspectRatio}.`,
+    artDirectedPrompt: `Ultra-detailed 3D photorealistic devotional artwork inspired by "${concept}". Magnificent celestial sky with a clean dark-purple-to-lavender gradient across the upper 35-40% for calm text legibility, transitioning into soft lavender, pastel pink, and radiant golden sunlight emerging through heavenly clouds on the right side. Serene sacred water surface below reflecting sunlight and clouds, with delicate blooming pink and white lotuses and subtle floating golden dust particles. Photorealistic textures, volumetric sunlight, cinematic depth of field, refined Indian devotional aesthetic, strictly background artwork only with zero text, zero Hindi or Sanskrit characters, no logos, no watermarks, aspect ratio ${aspectRatio}.`,
   };
 }
 
 export async function generateBackgroundImageWithGemini(options: {
   prompt: string;
   aspectRatio: "1:1" | "4:5" | "9:16";
+  referenceImageDataUrl?: string;
+  strictPrompt?: boolean;
 }): Promise<{ buffer: Buffer; mimeType: string; ext: string; modelUsed: string }> {
   const apiKey = readGeminiApiKey();
   if (!apiKey) {
@@ -342,13 +378,25 @@ export async function generateBackgroundImageWithGemini(options: {
   const candidateImageModels = Array.from(
     new Set([
       readGeminiImageModel(),
+      "gemini-3.1-flash-image",
       "gemini-nano-banana-2.1",
       "gemini-3.1-flash-lite-image",
       "gemini-nano-banana-3",
+      "gemini-2.5-flash-image",
     ]),
   );
 
-  const safePrompt = `${options.prompt} Keep generous quiet dark negative space in the center for editorial typography overlay. Strictly no text, no letters, no symbols with words, no watermarks.`;
+  const safePrompt = options.strictPrompt
+    ? options.prompt.trim()
+    : `${options.prompt} Keep the upper 35-40% clean and uncluttered for typography overlay. Strictly no text, no letters, no Hindi or Sanskrit characters, no watermarks.`;
+  const refImage = parseReferenceImageDataUrl(options.referenceImageDataUrl);
+  const inputPayload = refImage
+    ? [
+        { type: "image", mime_type: refImage.mimeType, data: refImage.data },
+        { type: "text", text: safePrompt },
+      ]
+    : safePrompt;
+
   let lastError: unknown;
 
   for (const model of candidateImageModels) {
@@ -357,7 +405,7 @@ export async function generateBackgroundImageWithGemini(options: {
         {
           model,
           response_modalities: ["image"],
-          input: safePrompt,
+          input: inputPayload as unknown as string,
           response_format: {
             type: "image",
             mime_type: "image/png",
@@ -473,7 +521,7 @@ async function callGeminiInteractionJson(options: {
   apiKey: string;
   model: string;
   systemInstruction: string;
-  userPrompt: string;
+  userPrompt: string | Array<Record<string, unknown>>;
   schema: Record<string, unknown>;
 }): Promise<string> {
   const ai = createClient(options.apiKey);
@@ -486,7 +534,7 @@ async function callGeminiInteractionJson(options: {
         {
           model,
           system_instruction: options.systemInstruction,
-          input: options.userPrompt,
+          input: options.userPrompt as unknown as string,
           response_format: {
             type: "text",
             mime_type: "application/json",
@@ -522,6 +570,12 @@ function mapSdkError(error: unknown, fallbackMessage: string): GenerationProvide
   const lower = message.toLowerCase();
   if (lower.includes("401") || lower.includes("403") || lower.includes("api key") || lower.includes("permission")) {
     return new GenerationProviderError("The Gemini API key was rejected or lacks permission for this model.", "unauthorized");
+  }
+  if (lower.includes("limit: 0") || lower.includes("free tier")) {
+    return new GenerationProviderError(
+      "Your Gemini API key is on Google Free Tier (limit: 0 image requests/day). Enable Pay-as-you-go billing on the key to generate Nano Banana PNGs directly, or upload custom artwork below.",
+      "rate_limited",
+    );
   }
   if (lower.includes("429") || lower.includes("quota") || lower.includes("rate")) {
     return new GenerationProviderError("Gemini API rate limit or quota exceeded. Try again shortly.", "rate_limited");

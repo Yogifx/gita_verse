@@ -51,6 +51,8 @@ type AssetState = {
     name?: string;
     prompt: string;
     aspectRatio?: "1:1" | "4:5" | "9:16";
+    promptMode?: "improvise" | "exact";
+    referenceImageDataUrl?: string;
     tags?: string[];
   }) => Promise<{
     asset: Asset;
