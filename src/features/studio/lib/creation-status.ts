@@ -32,6 +32,7 @@ export const DEFAULT_PUBLISH_PLATFORMS: Platform[] = [
   "instagram",
   "youtube_shorts",
   "facebook",
+  "linkedin",
 ];
 
 export function publishDestinationsForFormat(format: ContentFormat): {
@@ -42,14 +43,14 @@ export function publishDestinationsForFormat(format: ContentFormat): {
   if (format === "carousel") {
     return [
       { platform: "instagram", label: "Instagram Carousel", format: "Multi-slide · 4:5" },
-      { platform: "youtube_shorts", label: "YouTube Shorts", format: "Vertical stills · 9:16" },
+      { platform: "linkedin", label: "LinkedIn Document / Carousel", format: "Multi-slide · 4:5" },
       { platform: "facebook", label: "Facebook Carousel", format: "Multi-slide feed" },
     ];
   }
   if (format === "post") {
     return [
-      { platform: "instagram", label: "Instagram Post", format: "Single frame · 4:5" },
-      { platform: "youtube_shorts", label: "YouTube Shorts", format: "Vertical still · 9:16" },
+      { platform: "instagram", label: "Instagram Post", format: "Single frame · 1:1 / 4:5" },
+      { platform: "linkedin", label: "LinkedIn Post", format: "Editorial feed post" },
       { platform: "facebook", label: "Facebook Post", format: "Single-frame feed" },
     ];
   }

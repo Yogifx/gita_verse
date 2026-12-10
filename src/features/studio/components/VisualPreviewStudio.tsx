@@ -126,8 +126,8 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
       });
       setNotice(
         res.source === "gemini"
-          ? "Generated new Gemini AI background and attached it."
-          : `Attached branded editorial backdrop (${res.fallbackReason ?? "ready"}).`,
+          ? `Generated AI visual (${res.modelUsed ?? "Gemini"}) — Designer Prompt: "${res.artDirectedPrompt ?? ""}"`
+          : `Attached editorial backdrop (${res.fallbackReason ?? "ready"}) — Designer Prompt: "${res.artDirectedPrompt ?? ""}"`,
       );
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not generate background.");

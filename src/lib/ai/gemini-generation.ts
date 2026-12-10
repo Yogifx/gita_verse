@@ -243,10 +243,91 @@ function audioExtFromMime(mimeType: string): string {
   return "wav";
 }
 
+export type ImprovisedVisualBrief = {
+  artDirectedPrompt: string;
+  conceptTitle: string;
+  colorMood: string;
+  compositionNotes: string;
+};
+
+/**
+ * Acts as GitaVerse's Senior Creative Art Director (GCIS + GDCE).
+ * Transforms a simple concept or verse teaching into an editorial,
+ * composition-aware image generation prompt designed for typography overlay.
+ */
+export async function improviseVisualPromptWithGemini(options: {
+  concept: string;
+  aspectRatio: "1:1" | "4:5" | "9:16";
+  themeMood?: string;
+}): Promise<ImprovisedVisualBrief> {
+  const fallback = buildDesignerFallbackPrompt(options.concept, options.aspectRatio);
+  const apiKey = readGeminiApiKey();
+  if (!apiKey) return fallback;
+
+  const systemInstruction = [
+    "You are GitaVerse Studio's Senior Creative Art Director & Visual Designer.",
+    "Your aesthetic is inspired by luxury minimalist coffee-table books: calm, reverent, editorial, never loud or garish.",
+    "Brand palette: Deep Indigo (#0A111F), Royal Blue (#142845), Ivory (#F8F5EF), Antique Gold (#C8A24B / #F7D273).",
+    "Given a spiritual concept or verse theme, improvise a bespoke, evocative background art prompt for an AI image model.",
+    "CRITICAL DESIGN RULES:",
+    "1. Reserve quiet, uncluttered negative space in the center/upper-middle so crisp serif typography can sit comfortably on top.",
+    "2. Never include any text, letters, Sanskrit script, logos, or watermarks in the image.",
+    "3. Anchor visual storytelling in tactile Indian heritage & contemplative atmosphere (e.g., soft brass diya glow in dark sandstone temple alcove, quiet cosmic midnight sky over mist-veiled Himalayas, subtle antique gold leaf light leaks on dark indigo silk or aged stone, floating lotus petals in moonlit still water).",
+    "4. Tailor framing to the requested aspect ratio.",
+    "Return valid JSON only.",
+  ].join(" ");
+
+  const userPrompt = JSON.stringify({
+    concept: options.concept,
+    aspectRatio: options.aspectRatio,
+    themeMood: options.themeMood || "Deep Indigo & Antique Gold editorial minimalism",
+  });
+
+  try {
+    const raw = await callGeminiInteractionJson({
+      apiKey,
+      model: readGeminiModel(),
+      systemInstruction,
+      userPrompt,
+      schema: {
+        type: "object",
+        properties: {
+          artDirectedPrompt: { type: "string" },
+          conceptTitle: { type: "string" },
+          colorMood: { type: "string" },
+          compositionNotes: { type: "string" },
+        },
+        required: ["artDirectedPrompt", "conceptTitle", "colorMood", "compositionNotes"],
+      },
+    });
+    const parsed = parseProviderJson(stripJsonFences(raw)) as Partial<ImprovisedVisualBrief>;
+    return {
+      artDirectedPrompt: cleanField(parsed.artDirectedPrompt) || fallback.artDirectedPrompt,
+      conceptTitle: cleanField(parsed.conceptTitle) || fallback.conceptTitle,
+      colorMood: cleanField(parsed.colorMood) || fallback.colorMood,
+      compositionNotes: cleanField(parsed.compositionNotes) || fallback.compositionNotes,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function buildDesignerFallbackPrompt(
+  concept: string,
+  aspectRatio: "1:1" | "4:5" | "9:16",
+): ImprovisedVisualBrief {
+  return {
+    conceptTitle: "Temple Dusk & Golden Diya",
+    colorMood: "Deep Indigo (#0A111F), Royal Blue (#142845), Warm Antique Gold (#C8A24B)",
+    compositionNotes: `Quiet central negative space for editorial typography framed for ${aspectRatio}.`,
+    artDirectedPrompt: `Minimalist luxury editorial fine-art photography background inspired by "${concept}". A serene moonlit sandstone temple courtyard fading into deep indigo atmospheric mist, a faint warm antique gold diya glow softly illuminating the lower horizon, vast calm dark negative space in the center for typography, ultra-subtle parchment grain, shallow depth of field, zero text, zero letters, no watermarks, aspect ratio ${aspectRatio}.`,
+  };
+}
+
 export async function generateBackgroundImageWithGemini(options: {
   prompt: string;
   aspectRatio: "1:1" | "4:5" | "9:16";
-}): Promise<{ buffer: Buffer; mimeType: string; ext: string }> {
+}): Promise<{ buffer: Buffer; mimeType: string; ext: string; modelUsed: string }> {
   const apiKey = readGeminiApiKey();
   if (!apiKey) {
     throw new GenerationProviderError(
@@ -255,55 +336,76 @@ export async function generateBackgroundImageWithGemini(options: {
     );
   }
 
-  const ai = createClient(apiKey);
-  const model = readGeminiImageModel();
-  const fullPrompt = `${options.prompt}. Style: luxury minimalist editorial Indian sacred art, deep indigo (#0A111F) and royal blue (#142845) atmosphere with subtle antique gold (#C8A24B) ambient light, generous dark negative space in the center for typography, no text, no letters, no watermarks. Aspect ratio ${options.aspectRatio}.`;
+  const ai = createClient(apiKey, "v1beta");
+  const candidateImageModels = Array.from(
+    new Set([
+      readGeminiImageModel(),
+      "gemini-nano-banana-2.1",
+      "gemini-3.1-flash-lite-image",
+      "gemini-nano-banana-3",
+    ]),
+  );
 
-  let interaction;
-  try {
-    interaction = await ai.interactions.create(
-      {
-        model,
-        response_modalities: ["image"],
-        input: fullPrompt,
-        store: false,
-      },
-      { timeout_ms: 25_000, maxRetries: 0 },
-    );
-  } catch (error) {
-    throw mapSdkError(error, "Could not reach Gemini image generation.");
-  }
+  const safePrompt = `${options.prompt} Keep generous quiet dark negative space in the center for editorial typography overlay. Strictly no text, no letters, no symbols with words, no watermarks.`;
+  let lastError: unknown;
 
-  const outputImage = interaction.output_image;
-  if (outputImage?.data) {
-    const mimeType = outputImage.mime_type || "image/png";
-    return {
-      buffer: Buffer.from(outputImage.data, "base64"),
-      mimeType,
-      ext: extFromMime(mimeType),
-    };
-  }
+  for (const model of candidateImageModels) {
+    try {
+      const interaction = await ai.interactions.create(
+        {
+          model,
+          response_modalities: ["image"],
+          input: safePrompt,
+          response_format: {
+            type: "image",
+            mime_type: "image/png",
+            aspect_ratio: options.aspectRatio,
+          },
+          store: false,
+        },
+        { timeout_ms: 45_000, maxRetries: 0 },
+      );
 
-  // Fallback inspection of steps array
-  for (const step of interaction.steps ?? []) {
-    if (step.type === "model_output" && Array.isArray(step.content)) {
-      for (const content of step.content) {
-        if (content.type === "image" && content.data) {
-          const mimeType = content.mime_type || "image/png";
-          return {
-            buffer: Buffer.from(content.data, "base64"),
-            mimeType,
-            ext: extFromMime(mimeType),
-          };
+      const outputImage = interaction.output_image;
+      if (outputImage?.data) {
+        const mimeType = outputImage.mime_type || "image/png";
+        return {
+          buffer: Buffer.from(outputImage.data, "base64"),
+          mimeType,
+          ext: extFromMime(mimeType),
+          modelUsed: model,
+        };
+      }
+
+      for (const step of interaction.steps ?? []) {
+        if (step.type === "model_output" && Array.isArray(step.content)) {
+          for (const content of step.content) {
+            if (content.type === "image" && content.data) {
+              const mimeType = content.mime_type || "image/png";
+              return {
+                buffer: Buffer.from(content.data, "base64"),
+                mimeType,
+                ext: extFromMime(mimeType),
+                modelUsed: model,
+              };
+            }
+          }
         }
+      }
+
+      lastError = new GenerationProviderError(
+        "Gemini did not return an image payload for this model/tier.",
+        "invalid_response",
+      );
+    } catch (error) {
+      lastError = error;
+      if (!isTransientCapacityError(error)) {
+        throw mapSdkError(error, "Could not reach Gemini image generation.");
       }
     }
   }
 
-  throw new GenerationProviderError(
-    "Gemini did not return an image payload for this model/tier.",
-    "invalid_response",
-  );
+  throw mapSdkError(lastError, "Could not reach Gemini image generation.");
 }
 
 const FALLBACK_TEXT_MODELS = [

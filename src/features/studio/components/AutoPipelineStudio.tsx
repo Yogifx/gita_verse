@@ -4,10 +4,13 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   LoaderCircle,
+  Megaphone,
   Sparkles,
   Wand2,
 } from "lucide-react";
@@ -18,6 +21,7 @@ import { getActiveProjects } from "@/features/projects/lib/selectors";
 import { studioHref } from "@/features/studio/lib/studio-routes";
 import { apiGet, apiPost, ApiError } from "@/lib/api/client";
 import type { AiProviderStatus } from "@/lib/ai/generation-env";
+import type { AnnouncementResult } from "@/server/content/announcement";
 import type { AutoProduceFormat, AutoProduceResult } from "@/server/content/auto-produce";
 import type { BriefAudience, BriefTone } from "@/types/brief";
 import { cn } from "@/lib/utils/cn";
@@ -44,8 +48,11 @@ export function AutoPipelineStudio() {
   const [tone, setTone] = useState<BriefTone>("reflective");
   const [generateVisual, setGenerateVisual] = useState(true);
   const [running, setRunning] = useState(false);
+  const [runningAnnouncement, setRunningAnnouncement] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AutoProduceResult | null>(null);
+  const [announcement, setAnnouncement] = useState<AnnouncementResult | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   useEffect(() => {
     if (!projectId && activeProjects[0]) {
@@ -121,6 +128,37 @@ export function AutoPipelineStudio() {
     URL.revokeObjectURL(url);
   }
 
+  async function handleGenerateAnnouncement() {
+    if (runningAnnouncement) return;
+    setRunningAnnouncement(true);
+    setError(null);
+    try {
+      const response = await apiPost<AnnouncementResult>("/api/content/announcement", {
+        projectId: projectId || undefined,
+      });
+      prependItems(response.items);
+      setAnnouncement(response);
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Could not create launch announcement pack.",
+      );
+    } finally {
+      setRunningAnnouncement(false);
+    }
+  }
+
+  async function handleCopySocialCaption(key: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 2000);
+    } catch {
+      // Clipboard unavailable
+    }
+  }
+
   return (
     <div className="flex flex-col gap-5">
       <Link
@@ -154,6 +192,132 @@ export function AutoPipelineStudio() {
             </div>
           ) : null}
         </div>
+      </section>
+
+      <section className="flex flex-col gap-4 rounded-panel border border-primary-muted bg-surface p-4 md:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-caption font-medium text-gold">Brand Launch Kit</p>
+            <h2 className="mt-0.5 font-display text-h3 text-foreground">
+              GitaVerse Official Announcement Pack
+            </h2>
+            <p className="mt-1 max-w-2xl text-caption text-foreground-secondary">
+              Generates art-directed launch backgrounds (via Gemini Creative Designer prompt
+              improvisation) plus a coordinated Post, 5-slide Carousel, Reel script, and copy-ready
+              captions for Instagram, LinkedIn, YouTube Shorts, Facebook, and X/Threads.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={runningAnnouncement}
+            onClick={() => void handleGenerateAnnouncement()}
+            className="inline-flex shrink-0 items-center gap-2 rounded-control bg-primary px-4 py-2.5 text-caption font-medium text-foreground-on-primary transition-colors duration-fast hover:bg-primary-hover disabled:opacity-50"
+          >
+            {runningAnnouncement ? (
+              <LoaderCircle className="h-4 w-4 animate-spin" />
+            ) : (
+              <Megaphone className="h-4 w-4" />
+            )}
+            {runningAnnouncement ? "Designing Launch Pack…" : "Create Launch Announcement Pack"}
+          </button>
+        </div>
+
+        {announcement ? (
+          <div className="flex flex-col gap-4 border-t border-border pt-4">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {announcement.visuals.map((v) => (
+                <div
+                  key={v.asset.id}
+                  className="flex gap-3 rounded-control border border-border bg-background p-3"
+                >
+                  {v.asset.previewUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={v.asset.previewUrl}
+                      alt={v.asset.name}
+                      className="h-20 w-20 shrink-0 rounded-control object-cover"
+                    />
+                  ) : null}
+                  <div className="min-w-0 text-small">
+                    <p className="font-medium text-foreground">{v.conceptTitle}</p>
+                    <p className="mt-0.5 text-foreground-muted">
+                      Source: {v.source}
+                      {v.modelUsed ? ` (${v.modelUsed})` : ""}
+                    </p>
+                    <p className="mt-1 line-clamp-2 text-foreground-secondary">
+                      Designer prompt: {v.artDirectedPrompt}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              {announcement.items.map((item) => (
+                <article
+                  key={item.id}
+                  className="flex flex-col gap-2 rounded-control border border-border bg-background p-3.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="rounded-full bg-primary-muted px-2.5 py-0.5 text-small font-medium uppercase text-gold">
+                      {item.format}
+                    </span>
+                    <span className="text-small text-foreground-muted">BG 2.47</span>
+                  </div>
+                  <p className="font-medium text-foreground">{item.title}</p>
+                  <div className="mt-auto flex flex-wrap gap-2 pt-2">
+                    <Link
+                      href={studioHref(item)}
+                      className="inline-flex items-center gap-1 rounded-control bg-primary px-3 py-1.5 text-small font-medium text-foreground-on-primary hover:bg-primary-hover"
+                    >
+                      Review & Export PNG
+                    </Link>
+                    <a
+                      href={`/api/content/${item.id}/export?format=html`}
+                      className="inline-flex items-center gap-1 rounded-control border border-border px-2.5 py-1.5 text-small text-foreground-secondary hover:bg-muted"
+                    >
+                      HTML
+                    </a>
+                  </div>
+                </article>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              {(
+                [
+                  ["instagram", "Instagram", announcement.socialCaptions.instagram],
+                  ["linkedin", "LinkedIn", announcement.socialCaptions.linkedin],
+                  ["youtubeShorts", "YouTube Shorts", announcement.socialCaptions.youtubeShorts],
+                  ["facebook", "Facebook", announcement.socialCaptions.facebook],
+                  ["xThreads", "X / Threads", announcement.socialCaptions.xThreads],
+                ] as const
+              ).map(([key, label, text]) => (
+                <div
+                  key={key}
+                  className="flex flex-col gap-2 rounded-control border border-border bg-background p-3.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-caption font-medium text-gold">{label}</span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopySocialCaption(key, text)}
+                      className="inline-flex items-center gap-1 rounded-control border border-border px-2.5 py-1 text-small text-foreground-secondary hover:bg-muted hover:text-foreground"
+                    >
+                      {copiedKey === key ? (
+                        <Check className="h-3.5 w-3.5 text-success" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      {copiedKey === key ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                  <p className="whitespace-pre-wrap text-small text-foreground-secondary">{text}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </section>
 
       <section className="grid grid-cols-1 gap-4 rounded-panel border border-border bg-surface p-4 md:grid-cols-2 md:p-6">

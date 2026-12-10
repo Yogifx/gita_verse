@@ -52,7 +52,15 @@ type AssetState = {
     prompt: string;
     aspectRatio?: "1:1" | "4:5" | "9:16";
     tags?: string[];
-  }) => Promise<{ asset: Asset; source: "gemini" | "editorial_svg"; fallbackReason?: string }>;
+  }) => Promise<{
+    asset: Asset;
+    source: "gemini" | "editorial_svg";
+    artDirectedPrompt?: string;
+    conceptTitle?: string;
+    compositionNotes?: string;
+    modelUsed?: string;
+    fallbackReason?: string;
+  }>;
   /** Updates editable metadata (name, category, tags) for an existing asset. */
   updateAssetMetadata: (id: string, updates: UpdateAssetMetadataInput) => void;
   /** Soft-removes an asset from active views. History is preserved. */
@@ -149,6 +157,10 @@ export const useAssetStore = create<AssetState>((set, get) => ({
     const result = await apiPost<{
       asset: Asset;
       source: "gemini" | "editorial_svg";
+      artDirectedPrompt?: string;
+      conceptTitle?: string;
+      compositionNotes?: string;
+      modelUsed?: string;
       fallbackReason?: string;
     }>("/api/assets/generate-visual", input);
     set((state) => ({ assets: [result.asset, ...state.assets] }));

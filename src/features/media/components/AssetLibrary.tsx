@@ -39,10 +39,13 @@ export function AssetLibrary() {
         prompt,
         aspectRatio: "4:5",
       });
+      const promptPreview = result.artDirectedPrompt
+        ? ` — Art-Directed Prompt: "${result.artDirectedPrompt}"`
+        : "";
       setVisualNotice(
         result.source === "gemini"
-          ? `Generated AI background "${result.asset.name}".`
-          : `Saved editorial backdrop "${result.asset.name}" (${result.fallbackReason ?? "fallback"}).`,
+          ? `Generated AI background "${result.asset.name}" (${result.modelUsed ?? "Gemini"})${promptPreview}`
+          : `Saved editorial backdrop "${result.asset.name}" (${result.fallbackReason ?? "fallback"})${promptPreview}`,
       );
       setVisualPrompt("");
     } catch (error) {

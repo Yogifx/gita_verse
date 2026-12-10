@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { readGeminiApiKey } from "@/lib/ai/generation-env";
-import { generateBackgroundImageWithGemini } from "@/lib/ai/gemini-generation";
+import {
+  generateBackgroundImageWithGemini,
+  improviseVisualPromptWithGemini,
+} from "@/lib/ai/gemini-generation";
 import { MEDIA_GENERATED_DIR } from "@/server/persistence/paths";
 import { createAsset } from "@/server/repositories/assets.repository";
 import type { Asset } from "@/types/asset";
@@ -10,6 +13,11 @@ import type { Asset } from "@/types/asset";
 export type GeneratedVisualResult = {
   asset: Asset;
   source: "gemini" | "editorial_svg";
+  artDirectedPrompt: string;
+  conceptTitle: string;
+  colorMood: string;
+  compositionNotes: string;
+  modelUsed?: string;
   fallbackReason?: string;
 };
 
@@ -18,6 +26,7 @@ export async function generateAndStoreVisual(options: {
   name: string;
   prompt: string;
   aspectRatio?: "1:1" | "4:5" | "9:16";
+  themeMood?: string;
   tags?: string[];
 }): Promise<GeneratedVisualResult> {
   const aspectRatio = options.aspectRatio ?? "4:5";
@@ -25,7 +34,15 @@ export async function generateAndStoreVisual(options: {
   const now = new Date().toISOString();
   await mkdir(MEDIA_GENERATED_DIR, { recursive: true });
 
+  // Step 1: Creative Designer improvises the raw concept into a composition-aware prompt
+  const brief = await improviseVisualPromptWithGemini({
+    concept: options.prompt,
+    aspectRatio,
+    themeMood: options.themeMood,
+  });
+
   let source: "gemini" | "editorial_svg" = "editorial_svg";
+  let modelUsed: string | undefined;
   let fallbackReason: string | undefined;
   let ext: "png" | "jpg" | "webp" | "svg" = "svg";
   let buffer: Buffer;
@@ -33,23 +50,25 @@ export async function generateAndStoreVisual(options: {
   if (readGeminiApiKey()) {
     try {
       const generated = await generateBackgroundImageWithGemini({
-        prompt: options.prompt,
+        prompt: brief.artDirectedPrompt,
         aspectRatio,
       });
-      ext = (generated.ext === "jpg" || generated.ext === "webp" || generated.ext === "png"
-        ? generated.ext
-        : "png");
+      ext =
+        generated.ext === "jpg" || generated.ext === "webp" || generated.ext === "png"
+          ? generated.ext
+          : "png";
       buffer = generated.buffer;
+      modelUsed = generated.modelUsed;
       source = "gemini";
     } catch (error) {
       fallbackReason =
         error instanceof Error ? error.message : "Gemini image model unavailable on current tier.";
-      buffer = Buffer.from(buildEditorialSvgBackdrop(options.prompt, aspectRatio), "utf8");
+      buffer = Buffer.from(buildEditorialSvgBackdrop(brief.artDirectedPrompt, aspectRatio), "utf8");
       ext = "svg";
     }
   } else {
     fallbackReason = "GEMINI_API_KEY not configured; generated branded editorial vector backdrop.";
-    buffer = Buffer.from(buildEditorialSvgBackdrop(options.prompt, aspectRatio), "utf8");
+    buffer = Buffer.from(buildEditorialSvgBackdrop(brief.artDirectedPrompt, aspectRatio), "utf8");
     ext = "svg";
   }
 
@@ -61,10 +80,10 @@ export async function generateAndStoreVisual(options: {
   const asset = await createAsset({
     id,
     ownerId: options.ownerId,
-    name: options.name.trim() || "GitaVerse Editorial Backdrop",
+    name: options.name.trim() || brief.conceptTitle || "GitaVerse Editorial Backdrop",
     type: ext,
     category: "backgrounds",
-    tags: Array.from(new Set([...(options.tags ?? []), source, aspectRatio, "editorial"])),
+    tags: Array.from(new Set([...(options.tags ?? []), source, aspectRatio, "art-directed"])),
     dimensions,
     size: buffer.byteLength,
     previewTone: "indigo",
@@ -74,7 +93,16 @@ export async function generateAndStoreVisual(options: {
     status: "active",
   });
 
-  return { asset, source, fallbackReason };
+  return {
+    asset,
+    source,
+    artDirectedPrompt: brief.artDirectedPrompt,
+    conceptTitle: brief.conceptTitle,
+    colorMood: brief.colorMood,
+    compositionNotes: brief.compositionNotes,
+    modelUsed,
+    fallbackReason,
+  };
 }
 
 function dimensionsForAspect(aspectRatio: "1:1" | "4:5" | "9:16") {
