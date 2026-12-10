@@ -51,8 +51,16 @@ export async function POST(request: NextRequest) {
       updates.GEMINI_IMAGE_MODEL = cleanImgModel;
     }
 
+    let persistedToEnvFile = false;
     if (Object.keys(updates).length > 0) {
-      await mergeEnvLocal(updates);
+      try {
+        await mergeEnvLocal(updates);
+        persistedToEnvFile = true;
+      } catch {
+        // Cloud containers / serverless environments may have read-only app roots.
+        // process.env is still updated for the live session.
+        persistedToEnvFile = false;
+      }
     }
 
     let testResult: { ok: boolean; model: string; reply: string } | undefined;
@@ -62,6 +70,7 @@ export async function POST(request: NextRequest) {
 
     return jsonOk({
       status: getAiProviderStatus(),
+      persistedToEnvFile,
       testResult,
     });
   } catch (error) {

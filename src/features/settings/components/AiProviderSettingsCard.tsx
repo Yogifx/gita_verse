@@ -41,6 +41,7 @@ export function AiProviderSettingsCard() {
     try {
       const res = await apiPost<{
         status: AiProviderStatus;
+        persistedToEnvFile?: boolean;
         testResult?: { ok: boolean; model: string; reply: string };
       }>("/api/ai/config", {
         adapter,
@@ -55,15 +56,20 @@ export function AiProviderSettingsCard() {
         setGeminiApiKey("");
       }
 
+      const persistNote =
+        res.persistedToEnvFile === false
+          ? "Active in memory (set GEMINI_API_KEY in your host's Environment Variables for permanent cloud persistence)."
+          : "Saved to .env.local.";
+
       if (res.testResult) {
         setFeedback({
           kind: "ok",
-          text: `Connected to ${res.testResult.model} (${res.testResult.reply}). Saved to .env.local.`,
+          text: `Connected to ${res.testResult.model} (${res.testResult.reply}). ${persistNote}`,
         });
       } else {
         setFeedback({
           kind: "ok",
-          text: "AI provider settings saved to .env.local and activated immediately.",
+          text: `AI provider settings updated. ${persistNote}`,
         });
       }
     } catch (caught) {

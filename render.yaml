@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: gitaverse-studio
+    runtime: node
+    plan: starter
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: GENERATION_ADAPTER
+        value: gemini
+      - key: GEMINI_MODEL
+        value: gemini-4-hydrogen
+      - key: GEMINI_IMAGE_MODEL
+        value: gemini-nano-banana-2.1
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GITAVERSE_DATA_DIR
+        value: /var/data/gitaverse
+    disk:
+      name: gitaverse-data
+      mountPath: /var/data/gitaverse
+      sizeGB: 1

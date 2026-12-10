@@ -3,10 +3,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { readGeminiApiKey } from "@/lib/ai/generation-env";
 import { generateBackgroundImageWithGemini } from "@/lib/ai/gemini-generation";
+import { MEDIA_GENERATED_DIR } from "@/server/persistence/paths";
 import { createAsset } from "@/server/repositories/assets.repository";
 import type { Asset } from "@/types/asset";
-
-const GENERATED_DIR = path.join(process.cwd(), "public", "generated");
 
 export type GeneratedVisualResult = {
   asset: Asset;
@@ -24,7 +23,7 @@ export async function generateAndStoreVisual(options: {
   const aspectRatio = options.aspectRatio ?? "4:5";
   const id = `asset-${Date.now()}-${randomUUID().slice(0, 8)}`;
   const now = new Date().toISOString();
-  await mkdir(GENERATED_DIR, { recursive: true });
+  await mkdir(MEDIA_GENERATED_DIR, { recursive: true });
 
   let source: "gemini" | "editorial_svg" = "editorial_svg";
   let fallbackReason: string | undefined;
@@ -55,7 +54,7 @@ export async function generateAndStoreVisual(options: {
   }
 
   const fileName = `${id}.${ext}`;
-  const filePath = path.join(GENERATED_DIR, fileName);
+  const filePath = path.join(MEDIA_GENERATED_DIR, fileName);
   await writeFile(filePath, buffer);
 
   const dimensions = dimensionsForAspect(aspectRatio);
@@ -69,7 +68,7 @@ export async function generateAndStoreVisual(options: {
     dimensions,
     size: buffer.byteLength,
     previewTone: "indigo",
-    previewUrl: `/generated/${fileName}`,
+    previewUrl: `/api/media/generated/${fileName}`,
     createdAt: now,
     updatedAt: now,
     status: "active",

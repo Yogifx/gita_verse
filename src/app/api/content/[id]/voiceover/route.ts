@@ -5,12 +5,12 @@ import { jsonError, jsonOk } from "@/lib/api/http";
 import { generateVoiceoverWithGemini, type TtsVoiceName } from "@/lib/ai/gemini-generation";
 import { requireUser } from "@/server/auth/session";
 import { ValidationError } from "@/server/persistence/errors";
+import { MEDIA_GENERATED_DIR } from "@/server/persistence/paths";
 import { getContentItem, updateContentItem } from "@/server/repositories/content.repository";
 import type { ContentItem } from "@/types/content";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
-const GENERATED_DIR = path.join(process.cwd(), "public", "generated");
 const ALLOWED_VOICES = new Set<TtsVoiceName>(["charon", "achernar", "kore", "aoede"]);
 
 export async function POST(request: NextRequest, { params }: RouteParams) {
@@ -35,11 +35,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     }
 
     const audio = await generateVoiceoverWithGemini({ script, voice });
-    await mkdir(GENERATED_DIR, { recursive: true });
+    await mkdir(MEDIA_GENERATED_DIR, { recursive: true });
     const fileName = `voiceover-${item.id}-${Date.now()}.${audio.ext}`;
-    await writeFile(path.join(GENERATED_DIR, fileName), audio.buffer);
+    await writeFile(path.join(MEDIA_GENERATED_DIR, fileName), audio.buffer);
 
-    const voiceoverUrl = `/generated/${fileName}`;
+    const voiceoverUrl = `/api/media/generated/${fileName}`;
     const updated = await updateContentItem(item.id, user.id, {
       voiceoverUrl,
       updatedAt: new Date().toISOString(),
