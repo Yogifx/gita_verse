@@ -1,41 +1,50 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# Dependencies
 
-# dependencies
-/node_modules
-/.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
+# node_modules
+node_modules/
+.pnp
+.pnp.js
 
-# testing
-/coverage
+# Build
+.next/
+out/
+build/
+dist/
 
-# next.js
-/.next/
-/out/
+# Env
+.env
+.env*.local
 
-# production
-/build
-
-# misc
-.DS_Store
-*.pem
-
-# debug
+# Debug / logs
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
+# IDE / OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+*.pem
 
-# vercel
-.vercel
+# Testing / coverage
+coverage/
+.turbo/
 
-# typescript
+# TypeScript
 *.tsbuildinfo
 next-env.d.ts
+
+# Vercel
+.vercel
+
+# Local persistence data (GV-011) — generated on first run from seed data,
+# not committed so each environment gets its own local workspace file.
+/data/*
+!/data/README.md
+
+# Runtime uploaded and AI-generated media assets
+/public/uploads/*
+/public/generated/*

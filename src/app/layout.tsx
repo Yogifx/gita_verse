@@ -1,36 +1,34 @@
-/**
- * Root Layout — GitaVerse Studio
- *
- * Sets up:
- * - Inter font (body) + Cormorant Garamond (headings / brand, via CSS)
- * - ThemeProvider for dark / light support (next-themes)
- * - TooltipProvider (required by shadcn/ui Tooltip)
- * - App shell: Sidebar + TopNavigation + main content area
- */
+import type { Metadata } from "next";
+import { Cormorant_Garamond, IBM_Plex_Mono, Outfit } from "next/font/google";
+import "@/styles/globals.css";
 
-import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
-import './globals.css';
+const outfit = Outfit({
+  subsets: ["latin"],
+  variable: "--font-outfit",
+  display: "swap",
+});
 
-import { ThemeProvider } from '@/components/providers/theme-provider';
-import { TooltipProvider } from '@/components/ui/tooltip';
-import { Sidebar } from '@/components/layout/sidebar';
-import { TopNavigation } from '@/components/layout/top-navigation';
+const cormorant = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-cormorant",
+  display: "swap",
+});
 
-const inter = Inter({
-  variable: '--font-inter',
-  subsets: ['latin'],
-  display: 'swap',
+const plexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-plex-mono",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
   title: {
-    default: 'GitaVerse Studio',
-    template: '%s | GitaVerse Studio',
+    default: "GitaVerse",
+    template: "%s · GitaVerse",
   },
   description:
-    'Premium creative studio for translating the Bhagavad Gita wisdom into modern digital content.',
-  keywords: ['Bhagavad Gita', 'GitaVerse', 'spiritual content', 'creative studio'],
+    "AI-powered creative workspace for authentic Bhagavad Gita educational content.",
 };
 
 export default function RootLayout({
@@ -41,38 +39,11 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-theme="dark"
+      className={`${outfit.variable} ${cormorant.variable} ${plexMono.variable}`}
       suppressHydrationWarning
-      className={`${inter.variable} h-full`}
     >
-      <body className="h-full font-sans antialiased bg-background text-foreground">
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="dark"
-          enableSystem
-          disableTransitionOnChange
-        >
-          <TooltipProvider>
-            {/*
-             * App Shell — three-column structure:
-             *   [Sidebar] | [Main: TopNav + Content]
-             */}
-            <div className="flex h-full">
-              {/* Desktop Sidebar — hidden on mobile, handled by MobileSidebar Sheet */}
-              <Sidebar />
-
-              {/* Right column: top nav + scrollable content */}
-              <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-                <TopNavigation />
-
-                {/* Main scrollable content area */}
-                <main className="flex-1 overflow-y-auto">
-                  {children}
-                </main>
-              </div>
-            </div>
-          </TooltipProvider>
-        </ThemeProvider>
-      </body>
+      <body className="min-h-dvh antialiased">{children}</body>
     </html>
   );
 }
