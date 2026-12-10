@@ -158,7 +158,7 @@ function buildStandaloneVisualHtml(
       : `${origin}${item.visualUrl}`
     : "";
 
-  const slidesMarkup = renderSlidesMarkup(item, sanskrit, transliteration, translation, width, height, bgUrl);
+  const slidesMarkup = renderSlidesMarkup(item, sanskrit, transliteration, translation, bgUrl);
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -168,18 +168,18 @@ function buildStandaloneVisualHtml(
   <title>${escapeHtml(item.title)} · GitaVerse Studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&family=Inter:wght@400;500;600&family=Noto+Serif+Devanagari:wght@500;600&display=swap" rel="stylesheet" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: #05080f;
+      background: #030712;
       color: #F8F5EF;
       font-family: 'Inter', sans-serif;
       padding: 40px 24px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 40px;
+      gap: 48px;
     }
     .canvas-frame {
       position: relative;
@@ -187,94 +187,145 @@ function buildStandaloneVisualHtml(
       height: ${height}px;
       max-width: 100%;
       overflow: hidden;
-      border-radius: 16px;
-      background: radial-gradient(circle at 50% 42%, #1A3359 0%, #0A111F 62%, #05080f 100%);
-      border: 1px solid rgba(247, 210, 115, 0.22);
-      box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+      border-radius: 18px;
+      background: radial-gradient(circle at 50% 36%, #1A3260 0%, #0B162F 54%, #030712 100%);
+      border: 1px solid rgba(247, 210, 115, 0.28);
+      box-shadow: 0 28px 72px rgba(0, 0, 0, 0.7);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 88px;
+      align-items: center;
+      padding: 84px 92px;
+      text-align: center;
     }
     .layer-bg {
       position: absolute;
       inset: 0;
       background-size: cover;
       background-position: center;
-      opacity: 0.45;
-      animation: slowZoom 18s ease-in-out infinite alternate;
+      opacity: 0.72;
+      animation: slowZoom 14s ease-in-out infinite alternate;
     }
     .layer-overlay {
       position: absolute;
       inset: 0;
-      background: linear-gradient(180deg, rgba(10,17,31,0.68) 0%, rgba(10,17,31,0.42) 48%, rgba(5,8,15,0.88) 100%);
+      background: linear-gradient(180deg, rgba(4,9,20,0.45) 0%, rgba(6,13,28,0.28) 42%, rgba(3,6,14,0.78) 100%);
+    }
+    .layer-mandala {
+      position: absolute;
+      left: 50%;
+      top: 33%;
+      width: 560px;
+      height: 560px;
+      margin-left: -280px;
+      margin-top: -280px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(247,210,115,0.22) 0%, rgba(200,162,75,0.06) 45%, transparent 72%);
+      border: 1px dashed rgba(247, 210, 115, 0.22);
+      pointer-events: none;
+      animation: slowSpin 48s linear infinite;
     }
     .layer-border {
       position: absolute;
-      inset: 32px;
-      border: 1px solid rgba(200, 162, 75, 0.28);
-      border-radius: 10px;
+      inset: 34px;
+      border: 1px solid rgba(200, 162, 75, 0.32);
+      border-radius: 12px;
       pointer-events: none;
+    }
+    .layer-header {
+      position: relative;
+      z-index: 2;
+      font-family: 'Cinzel', 'Cormorant Garamond', serif;
+      font-size: 24px;
+      letter-spacing: 0.35em;
+      color: #F7D273;
+      text-transform: uppercase;
+      opacity: 0;
+      animation: fadeUp 1s ease forwards 0.1s;
     }
     .layer-content {
       position: relative;
       z-index: 2;
       display: flex;
       flex-direction: column;
+      align-items: center;
       gap: 28px;
+      max-width: 860px;
     }
-    .verse-pill {
-      display: inline-block;
-      align-self: flex-start;
-      font-size: 20px;
-      letter-spacing: 3px;
-      text-transform: uppercase;
+    .om-crest {
+      font-family: 'Noto Serif Devanagari', serif;
+      font-size: 46px;
       color: #F7D273;
-      border: 1px solid rgba(247, 210, 115, 0.35);
-      padding: 10px 20px;
-      border-radius: 999px;
-      background: rgba(10, 17, 31, 0.65);
+      text-shadow: 0 0 22px rgba(247, 210, 115, 0.45);
+      opacity: 0;
+      animation: fadeUp 1s ease forwards 0.35s;
+    }
+    .sanskrit {
+      font-family: 'Noto Serif Devanagari', 'Cormorant Garamond', serif;
+      font-size: ${isReel ? "46px" : "40px"};
+      line-height: 1.55;
+      color: #F7D273;
+      text-shadow: 0 2px 18px rgba(180, 130, 38, 0.48);
+      white-space: pre-line;
+      opacity: 0;
+      animation: fadeUp 1.1s ease forwards 0.8s;
+    }
+    .gold-rule {
+      width: 280px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, #F7D273, transparent);
+      opacity: 0;
+      animation: fadeUp 0.9s ease forwards 1.6s;
     }
     .headline {
       font-family: 'Cormorant Garamond', serif;
-      font-size: 64px;
-      line-height: 1.15;
-      font-weight: 600;
-      color: #F8F5EF;
-    }
-    .sanskrit {
-      font-family: 'Cormorant Garamond', serif;
       font-size: 38px;
-      line-height: 1.5;
+      line-height: 1.25;
+      font-weight: 600;
       color: #F7D273;
-      border-left: 3px solid #C8A24B;
-      padding-left: 24px;
+      opacity: 0;
+      animation: fadeUp 1s ease forwards 1.9s;
     }
     .body-copy {
-      font-size: 30px;
-      line-height: 1.6;
-      color: rgba(248, 245, 239, 0.9);
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 34px;
+      line-height: 1.5;
+      color: rgba(248, 245, 239, 0.94);
+      text-shadow: 0 2px 16px rgba(0,0,0,0.68);
+      opacity: 0;
+      animation: fadeUp 1s ease forwards 2.2s;
     }
-    .cta-box {
-      font-size: 24px;
-      color: #F7D273;
-      padding-top: 20px;
-      border-top: 1px solid rgba(247, 210, 115, 0.2);
-    }
-    .layer-watermark {
+    .layer-footer {
       position: relative;
       z-index: 2;
       display: flex;
-      justify-content: space-between;
+      flex-direction: column;
       align-items: center;
+      gap: 10px;
+      opacity: 0;
+      animation: fadeUp 1s ease forwards 2.7s;
+    }
+    .verse-pill {
       font-size: 20px;
-      letter-spacing: 2px;
+      letter-spacing: 3px;
       text-transform: uppercase;
-      color: rgba(247, 210, 115, 0.72);
+      color: #E5C168;
+    }
+    .cta-box {
+      font-size: 21px;
+      color: rgba(248, 245, 239, 0.82);
     }
     @keyframes slowZoom {
       from { transform: scale(1); }
       to { transform: scale(1.06); }
+    }
+    @keyframes slowSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
     }
   </style>
 </head>
@@ -289,8 +340,6 @@ function renderSlidesMarkup(
   sanskrit: string,
   transliteration: string,
   translation: string,
-  _width: number,
-  _height: number,
   bgUrl: string,
 ): string {
   const refLabel = `Bhagavad Gita ${item.reference.chapter}.${item.reference.verseLabel}`;
@@ -303,17 +352,18 @@ function renderSlidesMarkup(
   <section class="canvas-frame" data-slide="${idx + 1}" data-role="${escapeHtml(slide.role)}">
     <div class="layer-bg" ${bgStyle}></div>
     <div class="layer-overlay"></div>
+    <div class="layer-mandala"></div>
     <div class="layer-border"></div>
+    <header class="layer-header">GitaVerse Studio</header>
     <div class="layer-content">
-      <span class="verse-pill">${escapeHtml(refLabel)} · Slide ${idx + 1}/${item.output?.format === "carousel" ? item.output.slides.length : 1}</span>
+      <div class="om-crest">ॐ</div>
+      ${idx === 0 && sanskrit ? `<blockquote class="sanskrit">${escapeHtml(sanskrit)}</blockquote><div class="gold-rule"></div>` : ""}
       <h1 class="headline">${escapeHtml(slide.headline)}</h1>
-      ${idx === 0 && sanskrit ? `<blockquote class="sanskrit">${escapeHtml(sanskrit)}</blockquote>` : ""}
       <p class="body-copy">${escapeHtml(slide.body)}</p>
-      ${slide.cta ? `<p class="cta-box">${escapeHtml(slide.cta)}</p>` : ""}
     </div>
-    <footer class="layer-watermark">
-      <span>GitaVerse Studio</span>
-      <span>@gitaverse.studio</span>
+    <footer class="layer-footer">
+      <span class="verse-pill">${escapeHtml(refLabel)} · Slide ${idx + 1}/${item.output?.format === "carousel" ? item.output.slides.length : 1}</span>
+      ${slide.cta ? `<p class="cta-box">${escapeHtml(slide.cta)}</p>` : `<p class="cta-box">@gitaverse.studio</p>`}
     </footer>
   </section>`,
       )
@@ -327,17 +377,18 @@ function renderSlidesMarkup(
   <section class="canvas-frame" data-scene="${idx + 1}">
     <div class="layer-bg" ${bgStyle}></div>
     <div class="layer-overlay"></div>
+    <div class="layer-mandala"></div>
     <div class="layer-border"></div>
+    <header class="layer-header">GitaVerse Studio</header>
     <div class="layer-content">
-      <span class="verse-pill">${escapeHtml(refLabel)} · Scene ${idx + 1}</span>
+      <div class="om-crest">ॐ</div>
+      ${idx === 0 && sanskrit ? `<blockquote class="sanskrit">${escapeHtml(sanskrit)}</blockquote><div class="gold-rule"></div>` : ""}
       <h1 class="headline">${escapeHtml(idx === 0 ? item.output?.format === "reel" ? item.output.hook : item.title : scene.onScreenText)}</h1>
-      ${idx === 0 && sanskrit ? `<blockquote class="sanskrit">${escapeHtml(sanskrit)}</blockquote>` : ""}
       <p class="body-copy">${escapeHtml(scene.voiceover)}</p>
-      ${idx === (item.output?.format === "reel" ? item.output.scenes.length - 1 : 0) ? `<p class="cta-box">${escapeHtml(item.output?.format === "reel" ? item.output.cta : "")}</p>` : ""}
     </div>
-    <footer class="layer-watermark">
-      <span>GitaVerse Studio · 9:16 Reel Frame</span>
-      <span>${escapeHtml(transliteration.slice(0, 48))}${transliteration.length > 48 ? "…" : ""}</span>
+    <footer class="layer-footer">
+      <span class="verse-pill">${escapeHtml(refLabel)} · Scene ${idx + 1}</span>
+      ${idx === (item.output?.format === "reel" ? item.output.scenes.length - 1 : 0) ? `<p class="cta-box">${escapeHtml(item.output?.format === "reel" ? item.output.cta : "")}</p>` : `<p class="cta-box">${escapeHtml(transliteration.slice(0, 52))}${transliteration.length > 52 ? "…" : ""}</p>`}
     </footer>
   </section>`,
       )
@@ -352,17 +403,18 @@ function renderSlidesMarkup(
   <section class="canvas-frame">
     <div class="layer-bg" ${bgStyle}></div>
     <div class="layer-overlay"></div>
+    <div class="layer-mandala"></div>
     <div class="layer-border"></div>
+    <header class="layer-header">GitaVerse Studio</header>
     <div class="layer-content">
-      <span class="verse-pill">${escapeHtml(refLabel)}</span>
+      <div class="om-crest">ॐ</div>
+      ${sanskrit ? `<blockquote class="sanskrit">${escapeHtml(sanskrit)}</blockquote><div class="gold-rule"></div>` : ""}
       <h1 class="headline">${escapeHtml(headline)}</h1>
-      ${sanskrit ? `<blockquote class="sanskrit">${escapeHtml(sanskrit)}</blockquote>` : ""}
       <p class="body-copy">${escapeHtml(body)}</p>
-      ${cta ? `<p class="cta-box">${escapeHtml(cta)}</p>` : ""}
     </div>
-    <footer class="layer-watermark">
-      <span>GitaVerse Studio</span>
-      <span>@gitaverse.studio</span>
+    <footer class="layer-footer">
+      <span class="verse-pill">${escapeHtml(refLabel)}</span>
+      ${cta ? `<p class="cta-box">${escapeHtml(cta)}</p>` : `<p class="cta-box">@gitaverse.studio</p>`}
     </footer>
   </section>`;
 }

@@ -1,19 +1,29 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
   Download,
   ExternalLink,
+  Film,
   ImagePlus,
   LoaderCircle,
   Mic,
+  Pause,
+  Play,
+  RotateCcw,
   Sparkles,
 } from "lucide-react";
 import { apiPost, ApiError } from "@/lib/api/client";
 import { useAssetStore } from "@/features/media/store/use-asset-store";
 import { useContentStore } from "@/features/content/store/use-content-store";
+import {
+  renderGitaVerseFrame,
+  splitSanskritLines,
+  type VisualLayoutMode,
+} from "@/features/studio/lib/cosmic-reel-renderer";
+import { exportCosmicReelVideo } from "@/features/studio/lib/reel-video-exporter";
 import { MASTER_PALETTES, useMasterThemeStore } from "@/stores/master-theme-store";
 import type { ContentItem } from "@/types/content";
 import type { ContentOutput } from "@/types/content-output";
@@ -33,6 +43,8 @@ type FrameView = {
   showSanskrit: boolean;
 };
 
+const REEL_DURATION_SEC = 10;
+
 export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStudioProps) {
   const assets = useAssetStore((s) => s.assets);
   const generateVisualAsset = useAssetStore((s) => s.generateVisualAsset);
@@ -45,15 +57,23 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
   const activePalette = MASTER_PALETTES[paletteId];
 
   const [frameIndex, setFrameIndex] = useState(0);
-  const [overlayOpacity, setOverlayOpacity] = useState(0.58);
+  const [layoutMode, setLayoutMode] = useState<VisualLayoutMode>("cosmic-sanctuary");
+  const [overlayOpacity, setOverlayOpacity] = useState(0.52);
   const [showSanskrit, setShowSanskrit] = useState(true);
   const [showWatermark, setShowWatermark] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [elapsedSec, setElapsedSec] = useState(4.8);
   const [generatingBg, setGeneratingBg] = useState(false);
   const [exportingPng, setExportingPng] = useState(false);
+  const [exportingVideoPct, setExportingVideoPct] = useState<number | null>(null);
   const [voice, setVoice] = useState<"charon" | "achernar" | "kore" | "aoede">("charon");
   const [generatingVoiceover, setGeneratingVoiceover] = useState(false);
   const [localVoiceoverUrl, setLocalVoiceoverUrl] = useState<string | undefined>(item.voiceoverUrl);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const loadedBgRef = useRef<HTMLImageElement | null>(null);
+  const [bgReadyTick, setBgReadyTick] = useState(0);
 
   const visualAssets = useMemo(
     () => assets.filter((a) => !a.status || a.status === "active").filter((a) => Boolean(a.previewUrl)),
@@ -63,6 +83,7 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
   const activeBgUrl = item.visualUrl || "";
   const refLabel = citation?.label || `Bhagavad Gita ${item.reference.chapter}.${item.reference.verseLabel}`;
   const sanskritText = citation?.sanskrit || item.shloka || "";
+  const sanskritLines = useMemo(() => splitSanskritLines(sanskritText), [sanskritText]);
 
   const frames = useMemo<FrameView[]>(() => {
     if (output.format === "carousel") {
@@ -96,9 +117,106 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
 
   const safeIndex = Math.min(frameIndex, Math.max(0, frames.length - 1));
   const currentFrame = frames[safeIndex];
-
   const isReel = item.format === "reel";
-  const aspectClass = isReel ? "aspect-[9/16] max-w-[300px]" : item.format === "carousel" ? "aspect-[4/5] max-w-[360px]" : "aspect-square max-w-[360px]";
+  const canvasWidth = 1080;
+  const canvasHeight = isReel ? 1920 : item.format === "carousel" ? 1350 : 1080;
+  const aspectClass = isReel
+    ? "aspect-[9/16] max-w-[310px]"
+    : item.format === "carousel"
+      ? "aspect-[4/5] max-w-[360px]"
+      : "aspect-square max-w-[360px]";
+
+  // Load selected background asset into Image object for canvas compositing
+  useEffect(() => {
+    let cancelled = false;
+    if (!activeBgUrl) {
+      loadedBgRef.current = null;
+      setBgReadyTick((t) => t + 1);
+      return;
+    }
+    loadImage(activeBgUrl)
+      .then((img) => {
+        if (!cancelled) {
+          loadedBgRef.current = img;
+          setBgReadyTick((t) => t + 1);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          loadedBgRef.current = null;
+          setBgReadyTick((t) => t + 1);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeBgUrl]);
+
+  // Real-time motion loop for Cosmic Sanctuary playback
+  useEffect(() => {
+    if (!isPlaying || layoutMode !== "cosmic-sanctuary") return;
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.08, (now - lastTs) / 1000);
+      lastTs = now;
+      setElapsedSec((prev) => {
+        const next = prev + dt;
+        return next >= REEL_DURATION_SEC ? 0 : next;
+      });
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isPlaying, layoutMode]);
+
+  // Paint current visual frame onto preview canvas
+  useEffect(() => {
+    const canvas = previewCanvasRef.current;
+    if (!canvas || !currentFrame) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    renderGitaVerseFrame(ctx, {
+      width: canvasWidth,
+      height: canvasHeight,
+      elapsedSec: layoutMode === "cosmic-sanctuary" ? elapsedSec : REEL_DURATION_SEC,
+      durationSec: REEL_DURATION_SEC,
+      badge: currentFrame.badge,
+      headline: currentFrame.headline,
+      sanskritLines,
+      body: currentFrame.body,
+      cta: currentFrame.cta,
+      showSanskrit: showSanskrit && currentFrame.showSanskrit,
+      showWatermark,
+      watermarkHandle: watermarkHandle || "@gitaverse.studio",
+      overlayOpacity,
+      palette: activePalette,
+      paletteId,
+      fontStyle,
+      borderStyle,
+      layoutMode,
+      bgImage: loadedBgRef.current,
+    });
+  }, [
+    activePalette,
+    bgReadyTick,
+    borderStyle,
+    canvasHeight,
+    canvasWidth,
+    currentFrame,
+    elapsedSec,
+    fontStyle,
+    layoutMode,
+    overlayOpacity,
+    paletteId,
+    sanskritLines,
+    showSanskrit,
+    showWatermark,
+    watermarkHandle,
+  ]);
 
   async function handleSelectBackground(url: string, assetId?: string) {
     setNotice(null);
@@ -113,12 +231,12 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
     setGeneratingBg(true);
     setNotice(null);
     try {
-      const prompt = `Sacred meditative backdrop for ${refLabel}: ${item.keyLearning || item.title}`;
+      const prompt = `Cosmic midnight Krishna flute & sacred golden mandala backdrop for ${refLabel}: ${item.keyLearning || item.title}`;
       const res = await generateVisualAsset({
-        name: `BG ${item.reference.chapter}.${item.reference.verseLabel} Visual`,
+        name: `BG ${item.reference.chapter}.${item.reference.verseLabel} Cosmic Sanctuary`,
         prompt,
-        aspectRatio: isReel ? "9:16" : "4:5",
-        tags: [`bg-${item.reference.chapter}-${item.reference.verseLabel}`],
+        aspectRatio: isReel ? "9:16" : item.format === "carousel" ? "4:5" : "1:1",
+        tags: [`bg-${item.reference.chapter}-${item.reference.verseLabel}`, "cosmic-sanctuary"],
       });
       await updateContentItem(item.id, {
         visualUrl: res.asset.previewUrl,
@@ -127,7 +245,7 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
       setNotice(
         res.source === "gemini"
           ? `Generated AI visual (${res.modelUsed ?? "Gemini"}) — Designer Prompt: "${res.artDirectedPrompt ?? ""}"`
-          : `Attached editorial backdrop (${res.fallbackReason ?? "ready"}) — Designer Prompt: "${res.artDirectedPrompt ?? ""}"`,
+          : `Attached Cosmic Sanctuary artwork (${res.fallbackReason ?? "vector plate"}) — Designer Prompt: "${res.artDirectedPrompt ?? ""}"`,
       );
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not generate background.");
@@ -165,93 +283,35 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
     if (!currentFrame || exportingPng) return;
     setExportingPng(true);
     try {
-      const width = 1080;
-      const height = isReel ? 1920 : item.format === "carousel" ? 1350 : 1080;
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext("2d");
+      const exportCanvas = document.createElement("canvas");
+      exportCanvas.width = canvasWidth;
+      exportCanvas.height = canvasHeight;
+      const ctx = exportCanvas.getContext("2d");
       if (!ctx) return;
 
-      // Base Master Theme gradient
-      const grad = ctx.createRadialGradient(width / 2, height * 0.42, 60, width / 2, height * 0.5, width);
-      grad.addColorStop(0, activePalette.bgInner);
-      grad.addColorStop(1, activePalette.bgOuter);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, width, height);
+      renderGitaVerseFrame(ctx, {
+        width: canvasWidth,
+        height: canvasHeight,
+        elapsedSec: Math.max(6.8, elapsedSec),
+        durationSec: REEL_DURATION_SEC,
+        badge: currentFrame.badge,
+        headline: currentFrame.headline,
+        sanskritLines,
+        body: currentFrame.body,
+        cta: currentFrame.cta,
+        showSanskrit: showSanskrit && currentFrame.showSanskrit,
+        showWatermark,
+        watermarkHandle: watermarkHandle || "@gitaverse.studio",
+        overlayOpacity,
+        palette: activePalette,
+        paletteId,
+        fontStyle,
+        borderStyle,
+        layoutMode,
+        bgImage: loadedBgRef.current,
+      });
 
-      // Draw attached visual if present
-      if (activeBgUrl) {
-        try {
-          const img = await loadImage(activeBgUrl);
-          const scale = Math.max(width / img.width, height / img.height);
-          const dw = img.width * scale;
-          const dh = img.height * scale;
-          ctx.drawImage(img, (width - dw) / 2, (height - dh) / 2, dw, dh);
-        } catch {
-          // Keep gradient fallback
-        }
-      }
-
-      // Overlay scrim (dark scrim for dark palettes, light wash for parchment)
-      const isLightPalette = paletteId === "aged-parchment";
-      ctx.fillStyle = isLightPalette
-        ? `rgba(245, 239, 226, ${Math.min(0.85, overlayOpacity)})`
-        : `rgba(10, 17, 31, ${overlayOpacity})`;
-      ctx.fillRect(0, 0, width, height);
-
-      // Editorial border
-      if (borderStyle !== "none") {
-        ctx.strokeStyle = activePalette.border;
-        ctx.lineWidth = borderStyle === "temple-ornament" ? 2 : 1;
-        ctx.strokeRect(36, 36, width - 72, height - 72);
-        if (borderStyle === "temple-ornament") {
-          ctx.strokeRect(48, 48, width - 96, height - 96);
-        }
-      }
-
-      const headlineFont = fontStyle === "editorial-serif" ? "Georgia, serif" : "Inter, sans-serif";
-
-      // Badge
-      ctx.fillStyle = activePalette.accent;
-      ctx.font = "600 24px Inter, sans-serif";
-      ctx.fillText(currentFrame.badge.toUpperCase(), 88, 128);
-
-      // Headline
-      ctx.fillStyle = activePalette.textPrimary;
-      ctx.font = `600 60px ${headlineFont}`;
-      let cursorY = drawWrappedText(ctx, currentFrame.headline, 88, 220, width - 176, 74, 4);
-
-      // Sanskrit quote
-      if (showSanskrit && currentFrame.showSanskrit && sanskritText) {
-        cursorY += 36;
-        ctx.fillStyle = activePalette.accent;
-        ctx.font = "500 34px Georgia, serif";
-        cursorY = drawWrappedText(ctx, sanskritText.replace(/\s+/g, " "), 112, cursorY, width - 200, 48, 4);
-      }
-
-      // Body copy
-      cursorY += 40;
-      ctx.fillStyle = activePalette.textPrimary;
-      ctx.font = "400 32px Inter, sans-serif";
-      cursorY = drawWrappedText(ctx, currentFrame.body, 88, cursorY, width - 176, 48, 8);
-
-      // CTA
-      if (currentFrame.cta) {
-        ctx.fillStyle = activePalette.accent;
-        ctx.font = "500 26px Inter, sans-serif";
-        drawWrappedText(ctx, currentFrame.cta, 88, height - 180, width - 176, 36, 2);
-      }
-
-      // Watermark
-      if (showWatermark) {
-        ctx.fillStyle = activePalette.accent;
-        ctx.font = "500 22px Inter, sans-serif";
-        ctx.fillText("GITAVERSE STUDIO", 88, height - 76);
-        ctx.fillText(watermarkHandle || "@gitaverse.studio", width - 310, height - 76);
-      }
-
-      const dataUrl = canvas.toDataURL("image/png");
+      const dataUrl = exportCanvas.toDataURL("image/png");
       const link = document.createElement("a");
       link.href = dataUrl;
       link.download = `gitaverse-bg-${item.reference.chapter}-${item.reference.verseLabel}-${item.format}-frame-${safeIndex + 1}.png`;
@@ -261,21 +321,70 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
     }
   }
 
+  async function handleExportVideo() {
+    if (!currentFrame || exportingVideoPct !== null) return;
+    setNotice(null);
+    setExportingVideoPct(0);
+    try {
+      await exportCosmicReelVideo({
+        width: canvasWidth,
+        height: canvasHeight,
+        durationSec: REEL_DURATION_SEC,
+        badge: currentFrame.badge,
+        headline: currentFrame.headline,
+        sanskritLines,
+        body: currentFrame.body,
+        cta: currentFrame.cta,
+        showSanskrit: showSanskrit && currentFrame.showSanskrit,
+        showWatermark,
+        watermarkHandle: watermarkHandle || "@gitaverse.studio",
+        overlayOpacity,
+        palette: activePalette,
+        paletteId,
+        fontStyle,
+        borderStyle,
+        layoutMode,
+        bgImage: loadedBgRef.current,
+        voiceoverUrl: localVoiceoverUrl || item.voiceoverUrl,
+        filename: `gitaverse-bg-${item.reference.chapter}-${item.reference.verseLabel}-${item.format}.webm`,
+        onProgress: (pct) => setExportingVideoPct(pct),
+      });
+      setNotice("Exported 1080p animated Cosmic Sanctuary Reel video (.webm).");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Video export failed in this browser.");
+    } finally {
+      setExportingVideoPct(null);
+    }
+  }
+
   return (
     <section className="flex flex-col gap-4 rounded-panel border border-border bg-surface p-4 md:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-caption font-medium text-gold">Visual Studio & Online Export</p>
+          <p className="text-caption font-medium text-gold">Visual Studio &amp; Motion Reel Exporter</p>
           <h2 className="mt-0.5 font-display text-h3 text-foreground">
-            Live Canvas Preview & Production Files
+            Live Cosmic Canvas &amp; Production Export
           </h2>
           <p className="mt-1 text-caption text-foreground-secondary">
-            Customize the visual backdrop, export 1080px PNGs, or download standalone GDCE layered
-            HTML/Markdown/JSON files directly.
+            Preview rotating sacred mandala geometry, progressive Sanskrit + English reveal, or
+            export 1080p PNGs, animated `.webm` Reels, and layered motion HTML directly.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={exportingVideoPct !== null}
+            onClick={() => void handleExportVideo()}
+            className="inline-flex items-center gap-1.5 rounded-control border border-gold/40 bg-gold/15 px-3.5 py-2 text-caption font-medium text-gold transition-colors duration-fast hover:bg-gold/25 disabled:opacity-50"
+          >
+            {exportingVideoPct !== null ? (
+              <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Film className="h-3.5 w-3.5" />
+            )}
+            {exportingVideoPct !== null ? `Recording ${exportingVideoPct}%…` : "Export Video (.webm)"}
+          </button>
           <button
             type="button"
             disabled={exportingPng}
@@ -317,90 +426,83 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[auto_minmax(0,1fr)]">
-        {/* Live Framed Canvas */}
+        {/* Live Animated 1080p Canvas Preview */}
         <div className="flex flex-col items-center gap-3">
-          <div
-            className={`relative w-full overflow-hidden rounded-panel border p-6 shadow-xl flex flex-col justify-between ${aspectClass}`}
-            style={{
-              background: `radial-gradient(circle at 50% 40%, ${activePalette.bgInner}, ${activePalette.bgOuter})`,
-              borderColor: activePalette.border,
-              color: activePalette.textPrimary,
-            }}
-          >
-            {activeBgUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={activeBgUrl}
-                alt="Background visual"
-                className="pointer-events-none absolute inset-0 h-full w-full object-cover"
-              />
-            ) : null}
-            <div
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background:
-                  paletteId === "aged-parchment"
-                    ? `linear-gradient(180deg, rgba(245,239,226,${overlayOpacity}) 0%, rgba(232,222,200,${Math.min(0.95, overlayOpacity + 0.15)}) 100%)`
-                    : `linear-gradient(180deg, rgba(10,17,31,${overlayOpacity}) 0%, rgba(5,8,15,${Math.min(0.95, overlayOpacity + 0.2)}) 100%)`,
-              }}
-            />
-            {borderStyle !== "none" ? (
-              <div
-                className="pointer-events-none absolute inset-2.5 rounded-control border"
-                style={{ borderColor: activePalette.border }}
-              />
-            ) : null}
-
-            <div className="relative z-10 flex flex-col gap-3">
-              <span
-                className="w-fit rounded-full border px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-widest"
-                style={{
-                  borderColor: activePalette.border,
-                  color: activePalette.accent,
-                  backgroundColor: paletteId === "aged-parchment" ? "rgba(248,243,232,0.75)" : "rgba(10,17,31,0.7)",
-                }}
-              >
-                {currentFrame?.badge}
-              </span>
-              <h3
-                className={`text-xl font-semibold leading-snug ${
-                  fontStyle === "editorial-serif" ? "font-display" : "font-sans"
-                }`}
-                style={{ color: activePalette.textPrimary }}
-              >
-                {currentFrame?.headline}
-              </h3>
-              {showSanskrit && currentFrame?.showSanskrit && sanskritText ? (
-                <blockquote
-                  className="border-l-2 pl-3 font-display text-xs leading-relaxed"
-                  style={{ borderColor: activePalette.accent, color: activePalette.accent }}
-                >
-                  {sanskritText}
-                </blockquote>
-              ) : null}
-              <p className="line-clamp-6 text-xs leading-relaxed opacity-90">
-                {currentFrame?.body}
-              </p>
-              {currentFrame?.cta ? (
-                <p
-                  className="border-t pt-2 text-[11px] font-medium"
-                  style={{ borderColor: activePalette.border, color: activePalette.accent }}
-                >
-                  {currentFrame.cta}
-                </p>
-              ) : null}
-            </div>
-
-            {showWatermark ? (
-              <div
-                className="relative z-10 flex items-center justify-between pt-2 text-[9px] uppercase tracking-widest opacity-80"
-                style={{ color: activePalette.accent }}
-              >
-                <span>GitaVerse Studio</span>
-                <span>{watermarkHandle || "@gitaverse.studio"}</span>
-              </div>
-            ) : null}
+          <div className="inline-flex rounded-control border border-border bg-background p-1 text-small">
+            <button
+              type="button"
+              onClick={() => setLayoutMode("cosmic-sanctuary")}
+              className={`rounded-control px-2.5 py-1 font-medium transition-colors ${
+                layoutMode === "cosmic-sanctuary"
+                  ? "bg-primary-muted text-gold"
+                  : "text-foreground-secondary hover:text-foreground"
+              }`}
+            >
+              Cosmic Sanctuary
+            </button>
+            <button
+              type="button"
+              onClick={() => setLayoutMode("editorial-card")}
+              className={`rounded-control px-2.5 py-1 font-medium transition-colors ${
+                layoutMode === "editorial-card"
+                  ? "bg-primary-muted text-gold"
+                  : "text-foreground-secondary hover:text-foreground"
+              }`}
+            >
+              Editorial Card
+            </button>
           </div>
+
+          <div
+            className={`relative w-full overflow-hidden rounded-panel border border-gold/30 shadow-xl ${aspectClass}`}
+          >
+            <canvas
+              ref={previewCanvasRef}
+              width={canvasWidth}
+              height={canvasHeight}
+              className="block h-full w-full object-contain"
+            />
+          </div>
+
+          {layoutMode === "cosmic-sanctuary" ? (
+            <div className="flex w-full max-w-[340px] items-center gap-2 rounded-control border border-border bg-background px-2.5 py-1.5">
+              <button
+                type="button"
+                onClick={() => setIsPlaying((p) => !p)}
+                className="rounded-control p-1 text-gold hover:bg-muted"
+                aria-label={isPlaying ? "Pause motion" : "Play motion"}
+              >
+                {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setElapsedSec(0);
+                  setIsPlaying(true);
+                }}
+                className="rounded-control p-1 text-foreground-secondary hover:bg-muted hover:text-foreground"
+                aria-label="Restart animation"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={REEL_DURATION_SEC}
+                step={0.1}
+                value={elapsedSec}
+                onChange={(e) => {
+                  setIsPlaying(false);
+                  setElapsedSec(Number(e.target.value));
+                }}
+                className="flex-1 accent-primary"
+                aria-label="Timeline scrubber"
+              />
+              <span className="w-10 text-right font-mono text-[11px] text-foreground-secondary">
+                {elapsedSec.toFixed(1)}s
+              </span>
+            </div>
+          ) : null}
 
           {frames.length > 1 ? (
             <div className="flex items-center gap-3">
@@ -433,7 +535,7 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
         <div className="flex flex-col gap-4 rounded-control border border-border bg-background p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-caption font-semibold uppercase tracking-wider text-foreground-secondary">
-              Background & Layer Controls
+              Background &amp; Layer Controls
             </h3>
             <button
               type="button"
@@ -446,7 +548,7 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
               ) : (
                 <Sparkles className="h-3.5 w-3.5" />
               )}
-              {generatingBg ? "Generating…" : "Generate AI Visual"}
+              {generatingBg ? "Generating…" : "Generate Cosmic AI Visual"}
             </button>
           </div>
 
@@ -454,11 +556,11 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
 
           <label className="flex flex-col gap-1.5">
             <span className="text-caption text-foreground-secondary">
-              Overlay Scrim Opacity ({Math.round(overlayOpacity * 100)}%)
+              Atmosphere Scrim Depth ({Math.round(overlayOpacity * 100)}%)
             </span>
             <input
               type="range"
-              min={0.2}
+              min={0.15}
               max={0.9}
               step={0.05}
               value={overlayOpacity}
@@ -484,13 +586,13 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
                 onChange={(e) => setShowWatermark(e.target.checked)}
                 className="accent-primary"
               />
-              Show Brand Watermark
+              Show GitaVerse Studio Seal
             </label>
           </div>
 
           <div>
             <p className="mb-2 text-caption font-medium text-foreground-secondary">
-              Choose Background from Asset Library
+              Choose Background Artwork from Asset Library
             </p>
             {visualAssets.length > 0 ? (
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
@@ -502,7 +604,9 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
                       type="button"
                       onClick={() => void handleSelectBackground(asset.previewUrl || "", asset.id)}
                       className={`group relative aspect-[4/3] overflow-hidden rounded-control border transition-all ${
-                        selected ? "border-gold ring-2 ring-gold/40" : "border-border hover:border-primary-muted"
+                        selected
+                          ? "border-gold ring-2 ring-gold/40"
+                          : "border-border hover:border-primary-muted"
                       }`}
                       title={asset.name}
                     >
@@ -520,8 +624,8 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
               <div className="flex items-center gap-2 rounded-control border border-dashed border-border px-3 py-4 text-caption text-foreground-muted">
                 <ImagePlus className="h-4 w-4 shrink-0" />
                 <span>
-                  No image files saved yet. Click &ldquo;Generate AI Visual&rdquo; above or upload
-                  backgrounds in Asset Library.
+                  No image files saved yet. Click &ldquo;Generate Cosmic AI Visual&rdquo; above or
+                  upload backgrounds in Asset Library.
                 </span>
               </div>
             )}
@@ -577,8 +681,8 @@ export function VisualPreviewStudio({ item, output, citation }: VisualPreviewStu
               </div>
             ) : (
               <p className="mt-2 text-small text-foreground-muted">
-                Generate a ready-to-use voiceover track from this piece&apos;s script for Reels or
-                video narration.
+                Generate a ready-to-use voiceover track — automatically synced into Video Exports
+                (`.webm`) when present.
               </p>
             )}
           </div>
@@ -596,39 +700,4 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     img.onerror = reject;
     img.src = src;
   });
-}
-
-function drawWrappedText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  startY: number,
-  maxWidth: number,
-  lineHeight: number,
-  maxLines: number,
-): number {
-  const words = text.trim().split(/\s+/);
-  let line = "";
-  let y = startY;
-  let lineCount = 0;
-
-  for (let i = 0; i < words.length; i += 1) {
-    const testLine = line ? `${line} ${words[i]}` : words[i];
-    if (ctx.measureText(testLine).width > maxWidth && line) {
-      lineCount += 1;
-      if (lineCount >= maxLines) {
-        ctx.fillText(`${line}…`, x, y);
-        return y;
-      }
-      ctx.fillText(line, x, y);
-      line = words[i];
-      y += lineHeight;
-    } else {
-      line = testLine;
-    }
-  }
-  if (line) {
-    ctx.fillText(line, x, y);
-  }
-  return y;
 }

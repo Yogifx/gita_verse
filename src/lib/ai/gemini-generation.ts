@@ -266,21 +266,23 @@ export async function improviseVisualPromptWithGemini(options: {
 
   const systemInstruction = [
     "You are GitaVerse Studio's Senior Creative Art Director & Visual Designer.",
-    "Your aesthetic is inspired by luxury minimalist coffee-table books: calm, reverent, editorial, never loud or garish.",
-    "Brand palette: Deep Indigo (#0A111F), Royal Blue (#142845), Ivory (#F8F5EF), Antique Gold (#C8A24B / #F7D273).",
-    "Given a spiritual concept or verse theme, improvise a bespoke, evocative background art prompt for an AI image model.",
-    "CRITICAL DESIGN RULES:",
-    "1. Reserve quiet, uncluttered negative space in the center/upper-middle so crisp serif typography can sit comfortably on top.",
-    "2. Never include any text, letters, Sanskrit script, logos, or watermarks in the image.",
-    "3. Anchor visual storytelling in tactile Indian heritage & contemplative atmosphere (e.g., soft brass diya glow in dark sandstone temple alcove, quiet cosmic midnight sky over mist-veiled Himalayas, subtle antique gold leaf light leaks on dark indigo silk or aged stone, floating lotus petals in moonlit still water).",
-    "4. Tailor framing to the requested aspect ratio.",
+    "Your signature aesthetic blends Indian cosmic miniature art, National Geographic stillness, and luxury editorial dark mode.",
+    "Brand palette: Cosmic Midnight Indigo (#050B18), Royal Navy (#102247), Ivory (#F8F5EF), Champagne & Antique Gold (#F7D273 / #C8A24B).",
+    "Given a Bhagavad Gita concept or verse theme, improvise a bespoke, atmospheric visual plate prompt for an AI image/video model.",
+    "CRITICAL ART DIRECTION RULES:",
+    "1. Frame a deep midnight cosmic indigo sky with faint stars, a distant soft golden nebula in the upper-right, and sculpted indigo twilight clouds along the lower half.",
+    "2. Place a subtle glowing antique-gold sacred mandala halo softly behind the upper-center to reserve calm uncluttered negative space for overlaid Sanskrit & English typography.",
+    "3. In the lower-right foreground, compose a serene, meditative golden rim-lit subject matching the theme — e.g., Shri Krishna calmly playing the bansuri flute emerging softly from cosmic mist (for Krishna/shloka/devotional/launch concepts), or a glowing golden lotus/brass diya in still temple water.",
+    "4. Add delicate sweeping golden stardust light ribbons and drifting bokeh embers.",
+    "5. STRICTLY NEVER generate any text, Sanskrit letters, Om glyphs, words, logos, or watermarks inside the image — GitaVerse composites crystal-sharp typography over the plate afterward.",
+    "6. Tailor framing precisely to the requested aspect ratio.",
     "Return valid JSON only.",
   ].join(" ");
 
   const userPrompt = JSON.stringify({
     concept: options.concept,
     aspectRatio: options.aspectRatio,
-    themeMood: options.themeMood || "Deep Indigo & Antique Gold editorial minimalism",
+    themeMood: options.themeMood || "Cosmic Midnight Indigo, Sacred Gold Mandala & Serene Chiaroscuro",
   });
 
   try {
@@ -317,10 +319,10 @@ function buildDesignerFallbackPrompt(
   aspectRatio: "1:1" | "4:5" | "9:16",
 ): ImprovisedVisualBrief {
   return {
-    conceptTitle: "Temple Dusk & Golden Diya",
-    colorMood: "Deep Indigo (#0A111F), Royal Blue (#142845), Warm Antique Gold (#C8A24B)",
-    compositionNotes: `Quiet central negative space for editorial typography framed for ${aspectRatio}.`,
-    artDirectedPrompt: `Minimalist luxury editorial fine-art photography background inspired by "${concept}". A serene moonlit sandstone temple courtyard fading into deep indigo atmospheric mist, a faint warm antique gold diya glow softly illuminating the lower horizon, vast calm dark negative space in the center for typography, ultra-subtle parchment grain, shallow depth of field, zero text, zero letters, no watermarks, aspect ratio ${aspectRatio}.`,
+    conceptTitle: "Cosmic Krishna Sanctuary & Sacred Mandala",
+    colorMood: "Cosmic Indigo (#050B18), Royal Navy (#142845), Champagne Gold (#F7D273)",
+    compositionNotes: `Upper-center golden mandala negative space for crisp Sanskrit + English typography; serene lower-right Krishna flute silhouette framed for ${aspectRatio}.`,
+    artDirectedPrompt: `Ultra-refined cosmic spiritual editorial artwork inspired by "${concept}". Deep midnight indigo cosmos with faint golden nebula light in the upper right, sculpted dark indigo clouds below, a faint glowing antique-gold sacred geometry mandala aura behind the upper-center negative space, delicate drifting golden stardust particles and curved light ribbons, and in the lower-right foreground a serene, peaceful chiaroscuro silhouette of Shri Krishna wearing a subtle peacock feather crown playing the bansuri flute softly rim-lit in warm gold. Vast uncluttered dark space across the middle for text overlay, painterly Indian heritage meets modern luxury editorial realism, strictly zero text, zero letters, zero Sanskrit characters, no logos, no watermarks, aspect ratio ${aspectRatio}.`,
   };
 }
 

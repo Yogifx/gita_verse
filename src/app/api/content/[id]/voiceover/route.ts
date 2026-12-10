@@ -53,23 +53,29 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
 function buildSpokenScript(item: ContentItem): string {
   const out = item.output;
+  const verseLead = item.transliteration?.trim()
+    ? `${item.transliteration.replace(/\s+/g, " ").trim()}. `
+    : "";
+
   if (out?.format === "reel") {
-    return [
-      out.hook,
-      ...out.scenes.map((s) => s.voiceover),
-      out.closing,
-      out.cta,
-    ]
-      .filter(Boolean)
-      .join(" ");
+    return (
+      verseLead +
+      [out.hook, ...out.scenes.map((s) => s.voiceover), out.closing, out.cta]
+        .filter(Boolean)
+        .join(" ")
+    ).trim();
   }
   if (out?.format === "carousel") {
-    return out.slides
-      .map((s) => `${s.headline}. ${s.body}${s.cta ? ` ${s.cta}` : ""}`)
-      .join(" ");
+    return (
+      verseLead +
+      out.slides.map((s) => `${s.headline}. ${s.body}${s.cta ? ` ${s.cta}` : ""}`).join(" ")
+    ).trim();
   }
   if (out?.format === "post") {
-    return [out.headline, out.keyMessage, out.body, out.cta].filter(Boolean).join(" ");
+    return (
+      verseLead +
+      [out.headline, out.keyMessage, out.body, out.cta].filter(Boolean).join(" ")
+    ).trim();
   }
-  return [item.title, item.meaning, item.keyLearning].filter(Boolean).join(" ");
+  return (verseLead + [item.title, item.meaning, item.keyLearning].filter(Boolean).join(" ")).trim();
 }
