@@ -35,10 +35,13 @@ export type SynthesizedBriefFields = {
   contentGoal: string;
 };
 
-function createClient(apiKey: string): GoogleGenAI {
+function createClient(apiKey: string, apiVersion?: string): GoogleGenAI {
   return new GoogleGenAI({
     apiKey,
-    httpOptions: { timeout: 20_000 },
+    httpOptions: {
+      timeout: 25_000,
+      ...(apiVersion ? { apiVersion } : {}),
+    },
   });
 }
 
@@ -174,7 +177,7 @@ export async function generateVoiceoverWithGemini(options: {
     );
   }
 
-  const ai = createClient(apiKey);
+  const ai = createClient(apiKey, "v1beta");
   const voice = options.voice ?? "charon";
   const ttsModels = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"] as const;
   let lastError: unknown;
@@ -321,6 +324,8 @@ function isTransientCapacityError(error: unknown): boolean {
   return (
     msg.includes("503") ||
     msg.includes("429") ||
+    msg.includes("404") ||
+    msg.includes("not found") ||
     msg.includes("high demand") ||
     msg.includes("unavailable") ||
     msg.includes("overloaded") ||
